@@ -1,0 +1,5 @@
+pydantic
+werzeug
+jose
+dotenv
+pymongo

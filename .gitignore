@@ -1,0 +1,3 @@
+/backend/*.env        # Environment variables file
+.venv/
+/backend/__pycache__/
