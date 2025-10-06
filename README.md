@@ -1,4 +1,4 @@
-# [Title of the repository]
+# MongoDBAPI
 
 > **:information_source: Note:**  
 > This README.md is a **template**.  
@@ -6,13 +6,13 @@
 > Please replace them with your project-specific information before publishing or sharing this repository.  
 ><br/>
 > You can follow these steps for completing this setup:
-> - [ ] Replace the title (above this hint)
-> - [ ] Replace all URLs and repo titles 
+> - [x] Replace the title (above this hint)
+> - [x] Replace all URLs and repo titles 
 > - [ ] Write a `quicksetup.bat` or `quick_setup.py` that executes your application for developers
-> - [ ] Add instructions how to use the application
-> - [ ] Add prerequisites and installation instructions
-> - [ ] Add instructions how to contribute to development
-> - [ ] Keep linking to the coding-practices (see below)
+> - [x] Add instructions how to use the application
+> - [x] Add prerequisites and installation instructions
+> - [x] Add instructions how to contribute to development
+> - [x] Keep linking to the coding-practices (see below)
 > AND never stop to continue your documentation in [2. About this Assistant](#2-about-this-assistant)  
 > Note: The table of contents will be generated automatically! Do not touch it!
 > <br/>
@@ -34,16 +34,16 @@
 <br/>
 
 ## Dev-Hints:
-- [Dev. to User: Write here some instructions, how bugs and advices can be communicated.]
-- [Dev. to Dev.: Write here some details of your dev-process, or some hints for your coworkers.]
+- Dev. to User: If you encounter bugs or have suggestions for improvement, please open a new issue in the "Issues" tab of this GitHub repository.
+- Dev. to Dev.: This project is built entirely with asyncio. All data access functions are async and must be awaited. The data layer modules (`RG_raw.py`, `annotated.py`, `ontologies.py`) follow a consistent CRUD pattern, making them predictable and easy to extend.
 
 ## About [this repository]:
 [This repository] is a component of the research data infrastructure "Historische Quellen" (abbreviated as 'HisQu'). It serves as a collaborative initiative aimed at fostering the systematic organization, analysis, and accessibility of historical sources.  
 For more detailed information about the goals, scope, and participating institutions, please visit the official website at [https://hisqu.de/](https://hisqu.de/).  
-[Write here your specific description.]
+This repository contains an asynchronous backend toolkit for managing semantic annotations and ontologies for historical documents (Regesten). It provides a robust, async-first data access layer for a digital humanities application. It allows users to be registered and authenticated, and then create rich, structured data (annotations and OWL-style ontologies) linked to a primary corpus of historical texts.
 
 ## Usage
-[Include instructions how to use the repository, often it is as simple as running a `quick_setup.bat` or downloading the releases from the release page.]  
+This project is a library, so it's meant to be imported into another application (like a web server). There isn't a single executable to run. Instead, you use the functions provided by the different modules.
 
 When using this repository, please remember:
 - API keys must be managed securely → see [API Key Guidelines]([../UsingAPIKeys/](https://github.com/HisQu/.github-private/tree/main/coding-practices/UsingAPIKeys))  
@@ -54,21 +54,35 @@ When using this repository, please remember:
 ### Prerequesites
 - [Python](https://wiki.python.org/moin/BeginnersGuide/Download) (e.g., from 3.10.1 upwards – see [Python version guide](https://devguide.python.org/versions/))  
 - [Git](https://git-scm.com/)  
-- Project-specific tools (list here, if needed)  
+- A running MongoDB instance that is accessible from your machine.
 
 ### Step by Step:
 1. Clone this repository to your local device.  
    **Alternatively:** If you don't have Git installed, download the project as a .zip file and extract all data into a folder.
-2. [Optional: If you have a `quick_setup.py` or `quicksetup.bat` file to do this for the user, list that here as an option]   
-3. [Create and activate a virtual environment](https://github.com/HisQu/.github-private/tree/main/coding-practices/PythonVENV)) in your project folder.  
-4. Initialize your submodules.  
-5. [Install all required python packages]([../PythonRequirementsText/](https://github.com/HisQu/.github-private/tree/main/coding-practices/PythonRequirementsText)) using:  
-
-   ```bash
-   pip install -r requirements.txt
    ```
-6. Set up your [``.env file``](https://github.com/HisQu/.github-private/tree/main/coding-practices/DotEnv) with the necessary Environmental Variables. Never commit .env files → always protect them with .gitignore
-7. Add any other necessary steps for setup.
+   git clone https://github.com/HisQu/MongoDBAPI.git
+   cd MongoDBAPI
+   ```
+2. [Create and activate a virtual environment](https://github.com/HisQu/.github-private/tree/main/coding-practices/PythonVENV) in your project folder.
+   ```
+   # Create the virtual environment
+   python -m venv venv
+   # Activate it (on macOS/Linux)
+   source venv/bin/activate
+   # Or on Windows
+   \venv\Scripts\activate
+   ```
+3. Initialize your submodules (if any).  
+   ```
+   git submodule update --init --recursive
+   ```
+4. Install all required python packages. This project uses a `pyproject.toml` file to manage dependencies. You can install everything by running `pip` in the project root:
+   ```
+   pip install -e .
+   ```
+   The `-e` flag installs the package in "editable" mode, which is great for development.
+5. Set up your [``.env file``](https://github.com/HisQu/.github-private/tree/main/coding-practices/DotEnv) with the necessary Environmental Variables. Never commit .env files → always protect them with .gitignore
+6. Ensure your MongoDB server is running and that the MONGO_URI in your .env file is correct.
 
 **Development**
 - Follow the guidelines for Template Repositories when creating new projects.
