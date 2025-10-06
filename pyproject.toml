@@ -1,12 +1,12 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "MongoDBAPI"
 description = "A backend toolkit for managing users, semantic annotations and ontologies for historical documents."
+authors = [{name = "Rebecca Pongratz", email = "rebecca.fendt@uni-jena.de"}, {name = "Johannes Mitschunas", email = "johannes.mitschunas@uni-jena.de"}, {name = "Patrick Stahl"}]
 dynamic = ["version", "dependencies"]
-author = [{name = "Rebecca Pongratz", email = "rebecca.fendt@uni-jena.de"}, {name = "Johannes Mitschunas", email = "johannes.mitschunas@uni-jena.de"}, {name = "Patrick Stahl"}]
 readme = "README.md"
 
 [project.urls]
@@ -18,4 +18,4 @@ where = ["src"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
-version = { attr = "src.__version__" }
+version = { file = ["VERSION.txt"] }

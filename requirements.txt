@@ -1,5 +1,5 @@
 pydantic
-werzeug
+werkzeug
 python-jose
 python-dotenv
 pymongo

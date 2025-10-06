@@ -3,3 +3,4 @@
 .venv/
 venv/
 /backend/__pycache__/
+MongoDBAPI.egg-info
