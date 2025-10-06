@@ -1,3 +1,4 @@
 *.env        # Environment variables file
+.env
 .venv/
 /backend/__pycache__/
