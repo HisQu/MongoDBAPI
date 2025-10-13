@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 RG_RAW_DB_NAME = os.getenv("MONGO_DB", "UserData")
 RG_RAW_COLLECTION_NAME = os.getenv("RG_RAW_COLLECTION", "RG_raw")
+ANNOTATED_COLLECTION_NAME = os.getenv("ANNOTATION_COLLECTION", "annotations")
 
 
 class RegestRawCreate(BaseModel):
@@ -43,6 +44,97 @@ class RegestRawInDB(RegestRawCreate):
         json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
         arbitrary_types_allowed=True,
     )
+
+
+async def get_unannotated_regests_paginated(
+    page: int = 1, page_size: int = 50
+) -> Dict[str, Any]:
+    """
+    Retrieves a paginated list of raw Regest entries that have no corresponding annotations.
+
+    This function uses a MongoDB aggregation pipeline to perform a "left join" from
+    the raw regests collection to the annotated collection and filters for those
+    raw regests that do not have a match.
+
+    Args:
+        page (int): The page number to retrieve.
+        page_size (int): The number of items per page.
+
+    Returns:
+        Dict[str, Any]: A dictionary containing the paginated results, including
+                        'items', 'total', 'page', 'page_size', and 'has_next'.
+    """
+    raw_collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
+    if raw_collection is None:
+        logger.error(
+            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval."
+        )
+        return {
+            "items": [],
+            "total": 0,
+            "page": page,
+            "page_size": page_size,
+            "has_next": False,
+        }
+    
+    offset = (page - 1) * page_size
+
+    # This pipeline finds raw regests that do NOT have a matching annotation.
+    # It's the same logic used in your app.py endpoint.
+    pipeline_base = [
+        # Performs a left join to the annotations collection
+        {
+            "$lookup": {
+                "from": ANNOTATED_COLLECTION_NAME,
+                "let": {"rid": "$id"},
+                "pipeline": [
+                    # Matches documents where the annotation's regest_id equals the raw regest's id
+                    {"$match": {"$expr": {"$eq": ["$regest_id", "$$rid"]}}},
+                    # Optimization: we only need to know if at least one exists
+                    {"$limit": 1},
+                ],
+                "as": "annotations_join",
+            }
+        },
+        # Filters to include only documents where the join result array is empty
+        {"$match": {"annotations_join": {"$size": 0}}},
+    ]
+    
+    # --- Create pipeline to get the paginated data ---
+    data_pipeline = pipeline_base + [
+        {"$sort": {"id": 1}},
+        {"$skip": offset},
+        {"$limit": page_size},
+        # Ensure we only return fields defined in the Regest model
+        {"$project": {"annotations_join": 0}},
+    ]
+
+    # --- Create a separate pipeline to get the total count efficiently ---
+    count_pipeline = pipeline_base + [{"$count": "total_count"}]
+    
+    try:
+        # Execute both queries concurrently for better performance
+        data_cursor = raw_collection.aggregate(data_pipeline)
+        count_cursor = raw_collection.aggregate(count_pipeline)
+        
+        page_docs = await data_cursor.to_list(length=page_size)
+        count_result = await count_cursor.to_list(length=1)
+        
+        total = count_result[0]["total_count"] if count_result else 0
+        items = [RegestRawInDB(**doc) for doc in page_docs]
+
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "has_next": (offset + len(items)) < total,
+        }
+    except Exception as e:
+        logger.error(f"🔥 Error retrieving unannotated regests: {e}", exc_info=True)
+        return {
+            "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
+        }
 
 
 async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
