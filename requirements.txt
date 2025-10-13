@@ -3,3 +3,4 @@ werkzeug
 python-jose
 python-dotenv
 pymongo
+black
