@@ -5,3 +5,4 @@ venv/
 /backend/__pycache__/
 MongoDBAPI.egg-info
 .vscode
+__pycache__
