@@ -9,10 +9,10 @@ import os
 script_dir = os.path.dirname(__file__)
 project_root = os.path.abspath(os.path.join(script_dir, ".."))
 sys.path.insert(0, project_root)
-from src.database_connector import get_collection
-from src.database_connector import close_mongo_client
-import src.flask_mongo as flask_mongo
-import src.RG_raw as rg_raw
+from .database_connector import get_collection
+from .database_connector import close_mongo_client
+from . import flask_mongo
+from . import RG_raw
 
 logger = logging.getLogger(__name__)
 
