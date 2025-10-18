@@ -262,6 +262,48 @@ async def get_regest_raw_by_regest_id(regest_id: str) -> Optional[RegestRawInDB]
         return None
 
 
+async def get_regest_header_and_subentry(regest_id: str, subentry_index: int) -> Optional[dict[str, Any]]:
+    """
+    Retrieves the header and a specific subentry from a raw regest entry.
+
+    Args:
+        regest_id (str): The custom string ID of the regest entry.
+        subentry_index (int): The index of the subentry to retrieve (0-based).
+
+    Returns:
+        Dictionary containing the header and subentry, or None if not found.
+        Format: {"header": str, "subentry": str, "regest_id": str}
+    """
+    if not regest_id:
+        logger.warning("Attempted to get Regest with empty regest_id.")
+        return None
+
+    regest = await get_regest_raw_by_regest_id(regest_id)
+    if not regest:
+        logger.info(f"Regest with id {regest_id} not found.")
+        return None
+
+    if subentry_index >= len(regest.subentries):
+        logger.warning(
+            f"Subentry index {subentry_index} not in range of {len(regest.subentries)} entries."
+        )
+        return None
+
+    try:
+        result = {
+            "regest_id": regest_id,
+            "header": regest.header,
+            "subentry": regest.subentries[subentry_index]
+        }
+        logger.info(f"Successfully retrieved header and subentry {subentry_index} for regest {regest_id}")
+        return result
+    except Exception as e:
+        logger.error(
+            f"Error retrieving header and subentry for regest '{regest_id}': {e}", exc_info=True,
+        )
+        return None
+
+
 async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
     """
     Updates an existing raw Regest entry.
@@ -393,9 +435,8 @@ if __name__ == "__main__":
 
     async def main():
 
-        test_regest_id_for_update = "10300057"
-        regest = await get_regest_raw_by_regest_id(test_regest_id_for_update)
-        logger.info(regest)
-        await close_mongo_client()
+        result = await get_regest_header_and_subentry("10300057", 1)
+        if result:
+            print(result)
 
     asyncio.run(main())
