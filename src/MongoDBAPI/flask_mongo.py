@@ -538,6 +538,76 @@ async def add_created_annotation_link(user_id: str, annotation_id: str) -> bool:
         )
         return False
 
+async def update_last_login(user_id: str, last_login_time: datetime) -> None:
+    """
+    Updates the last_login timestamp for a user.
+
+    Args:
+        user_id (str): The MongoDB ObjectId (as a string) of the user.
+        last_login_time (datetime): The datetime object representing the last login time.
+    """
+    if not user_id: 
+        logger.warning("Update of last login not possible without userID.")
+        return 
+
+    try:
+        success = await update_user(user_id, {"last_login": last_login_time})
+        if success:
+            logger.info(f"✅ User {user_id} last_login updated to {last_login_time.isoformat()}")
+        else:
+            logger.warning(f"❌ Failed to update last_login for user {user_id}.")
+    except Exception as e: 
+        logger.error(f"🔥 Unexpected error during last_login update for user {user_id}: {e}", exc_info=True)
+
+async def get_chat_history_by_session_id(user_id: str, session_id: str) -> List[ChatMessage]:
+    """
+    Retrieves all chat messages for a specific user and conversation session.
+
+    Args:
+        user_id (str): The MongoDB ObjectId (as a string) of the user.
+        session_id (str): The unique identifier for the conversation session.
+
+    Returns:
+        List[ChatMessage]: A list of ChatMessage objects for the given session, ordered by timestamp.
+    """
+    if not ObjectId.is_valid(user_id):
+        logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+        return []
+    if not session_id:
+        logger.warning("Attempted to get chat history with empty session_id.")
+        return []
+
+    collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' to retrieve chat history."
+        )
+        return []
+
+    object_id = ObjectId(user_id)
+    try:
+        user_doc = await collection.find_one(
+            {"_id": object_id},
+            {"chat_history": {"$elemMatch": {"session_id": session_id}}} 
+        )
+
+        if user_doc and 'chat_history' in user_doc and user_doc['chat_history']:
+            session_messages = [
+                ChatMessage(**msg) for msg in user_doc['chat_history']
+                if msg.get('session_id') == session_id
+            ]
+            session_messages.sort(key=lambda m: m.timestamp)
+            logger.info(f"✅ Retrieved {len(session_messages)} chat messages for user {user_id} and session {session_id}.")
+            return session_messages
+        else:
+            logger.info(f"🔍 No chat history found for user {user_id} with session ID {session_id}.")
+            return []
+    except Exception as e:
+        logger.error(
+            f"🔥 Error retrieving chat history for user {user_id} and session {session_id}: {e}", exc_info=True
+        )
+        return []
+
 
 if __name__ == "__main__":
     import asyncio
