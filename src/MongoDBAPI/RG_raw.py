@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, ConfigDict
 import sys
 import os
 import json
+from pymongo.errors import DuplicateKeyError
 
 script_dir = os.path.dirname(__file__)
 project_root = os.path.abspath(os.path.join(script_dir, ".."))
@@ -169,6 +170,9 @@ async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
         else:
             logger.error("❌ Regest raw entry creation failed, no ID returned.")
             return None
+    except DuplicateKeyError:
+        logger.warning(f"Attempted to add duplicate Regest with id: {regest_data.id}")
+        raise ValueError(f"Regest with id '{regest_data.id}' already exists.")
     except ValueError as ve:
         logger.error(f"Validation error during Regest raw creation: {ve}")
         raise

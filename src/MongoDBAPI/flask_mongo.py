@@ -471,14 +471,23 @@ async def add_created_ontology_link(user_id: str, ontology_id: str) -> bool:
         result = await collection.update_one(
             {"_id": object_id}, {"$addToSet": {"created_ontologies": ontology_id}}
         )
-        if result.modified_count > 0:
-            logger.info(f"✅ Ontology link {ontology_id} added to user {user_id}.")
-            return True
-        else:
-            logger.info(
-                f"User {user_id} not found or ontology link {ontology_id} already exists."
+        if result.matched_count == 0:
+            logger.error(
+                f"❌ User not found with ID '{user_id}' when trying to add ontology link."
             )
             return False
+
+        if result.modified_count == 0:
+            logger.warning(
+                f"⚠️ User '{user_id}' found, but ontology list was not modified (ID '{ontology_id}' may already exist?)."
+            )
+            # This case is unlikely for a brand new ontology, but we'll log it.
+            return False
+
+        logger.info(
+            f"✅ Successfully linked ontology '{ontology_id}' to user '{user_id}'."
+        )
+        return True
     except Exception as e:
         logger.error(
             f"🔥 Error adding ontology link for user {user_id}: {e}", exc_info=True

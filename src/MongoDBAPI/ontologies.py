@@ -12,7 +12,7 @@ sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
 from . import flask_mongo
-from . import RG_raw
+from . import RG_raw as rg_raw
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +108,8 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
                 f"Referenced Creator with ID '{ontology_data.creator_id}' does not exist in 'flask_mongo' collection."
             )
         logger.info(f"Creator ID '{ontology_data.creator_id}' validated successfully.")
+
+        
 
         ontology_doc = ontology_data.model_dump(by_alias=True, exclude_none=True)
         ontology_doc["created_at"] = datetime.now(timezone.utc)
