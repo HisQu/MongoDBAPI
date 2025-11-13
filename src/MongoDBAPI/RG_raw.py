@@ -40,6 +40,9 @@ class RegestRawInDB(RegestRawCreate):
     mongo_id: str = Field(alias="_id")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+    resolved_header: Optional[str] = Field(None, description="Header with abbreviations resolved")
+    resolved_subentries: Optional[List[str]] = Field(None, description="Subentries with abbreviations resolved")
+
     model_config = ConfigDict(
         populate_by_name=True,
         json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
