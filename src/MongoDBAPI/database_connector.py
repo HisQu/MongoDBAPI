@@ -54,10 +54,10 @@ async def get_mongo_client() -> AsyncMongoClient:
             
             # Test the connection
             await _mongo_client.admin.command('ping')
-            logger.info("✅ Successfully connected to MongoDB.")
+            logger.info("Successfully connected to MongoDB.")
             
     except Exception as e:
-        logger.error(f"❌ Failed to connect to MongoDB: {e}")
+        logger.error(f"Failed to connect to MongoDB: {e}")
         if _mongo_client:
             await _mongo_client.close()
             _mongo_client = None
@@ -92,7 +92,7 @@ async def get_collection(db_name: str, collection_name: str) -> Any:
         logger.debug(f"Retrieved collection '{collection_name}' from database '{db_name}'")
         return collection
     except Exception as e:
-        logger.error(f"❌ Failed to get collection '{collection_name}' from database '{db_name}': {e}")
+        logger.error(f"Failed to get collection '{collection_name}' from database '{db_name}': {e}")
         return None
 
 async def close_mongo_client():

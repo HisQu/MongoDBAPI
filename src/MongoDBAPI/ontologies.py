@@ -88,7 +88,7 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for ontology creation."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for ontology creation."
         )
         return None
 
@@ -116,19 +116,19 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
 
         result = await collection.insert_one(ontology_doc)
         if result.inserted_id:
-            logger.info(f"✅ Ontology created with ID: {result.inserted_id}")
+            logger.info(f"Ontology created with ID: {result.inserted_id}")
             await flask_mongo.add_created_ontology_link(
                 ontology_data.creator_id, str(result.inserted_id)
             )
             return str(result.inserted_id)
         else:
-            logger.error("❌ Ontology creation failed, no ID returned.")
+            logger.error("Ontology creation failed, no ID returned.")
             return None
     except ValueError as ve:
         logger.error(f"Validation error during ontology creation: {ve}")
         raise
     except Exception as e:
-        logger.error(f"🔥 Error creating ontology: {e}", exc_info=True)
+        logger.error(f"Error creating ontology: {e}", exc_info=True)
         return None
 
 
@@ -149,36 +149,36 @@ async def get_ontology_by_mongo_id(mongo_id: str) -> Optional[OntologyInDB]:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieval."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieval."
         )
         return None
 
     try:
         if not ObjectId.is_valid(mongo_id):
-            logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+            logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
             return None
 
         object_id = ObjectId(mongo_id)
         ontology_data = await collection.find_one({"_id": object_id})
 
         if ontology_data:
-            logger.info(f"✅ Ontology entry found with _id: {mongo_id}")
+            logger.info(f"Ontology entry found with _id: {mongo_id}")
             if "_id" in ontology_data and isinstance(ontology_data["_id"], ObjectId):
                 ontology_data["_id"] = str(ontology_data["_id"])
             try:
                 return OntologyInDB(**ontology_data)
             except ValidationError as e:
                 logger.error(
-                    f"❌ Validation error for OntologyInDB retrieved with _id '{mongo_id}': {e}",
+                    f"Validation error for OntologyInDB retrieved with _id '{mongo_id}': {e}",
                     exc_info=True,
                 )
                 return None
         else:
-            logger.info(f"🔍 Ontology entry not found with _id: {mongo_id}")
+            logger.info(f"Ontology entry not found with _id: {mongo_id}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving ontology entry by _id '{mongo_id}': {e}",
+            f"Error retrieving ontology entry by _id '{mongo_id}': {e}",
             exc_info=True,
         )
         return None
@@ -201,7 +201,7 @@ async def get_ontology_by_regest_id(regest_id: str) -> List[OntologyInDB]:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieval by regest_id."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieval by regest_id."
         )
         return []
 
@@ -215,17 +215,17 @@ async def get_ontology_by_regest_id(regest_id: str) -> List[OntologyInDB]:
                 ontology_entries.append(OntologyInDB(**doc))
             except ValidationError as e:
                 logger.error(
-                    f"❌ Validation error for OntologyInDB retrieved for regest_id '{regest_id}' (document _id: {doc.get('_id')}): {e}",
+                    f"Validation error for OntologyInDB retrieved for regest_id '{regest_id}' (document _id: {doc.get('_id')}): {e}",
                     exc_info=True,
                 )
                 continue
         logger.info(
-            f"✅ Found {len(ontology_entries)} ontology entries for regest_id: {regest_id}"
+            f"Found {len(ontology_entries)} ontology entries for regest_id: {regest_id}"
         )
         return ontology_entries
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving ontology entries by regest_id '{regest_id}': {e}",
+            f"Error retrieving ontology entries by regest_id '{regest_id}': {e}",
             exc_info=True,
         )
         return []
@@ -242,7 +242,7 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
         bool: True if the entry was updated successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
     if not updates:
         logger.warning(f"No updates provided for ontology with mongo_id: {mongo_id}")
@@ -251,7 +251,7 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for update."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for update."
         )
         return False
 
@@ -261,7 +261,7 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
     existing_ontology = await get_ontology_by_mongo_id(mongo_id)
     if not existing_ontology:
         logger.warning(
-            f"🔍 Ontology with _id '{mongo_id}' not found for update validation."
+            f"Ontology with _id '{mongo_id}' not found for update validation."
         )
         return False
 
@@ -294,10 +294,10 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
     try:
         result = await collection.update_one({"_id": object_id}, update_doc)
         if result.matched_count == 0:
-            logger.warning(f"🔍 Ontology with _id '{mongo_id}' not found for update.")
+            logger.warning(f"Ontology with _id '{mongo_id}' not found for update.")
             return False
         if result.modified_count > 0:
-            logger.info(f"✅ Ontology entry '{mongo_id}' updated successfully.")
+            logger.info(f"Ontology entry '{mongo_id}' updated successfully.")
             return True
         else:
             logger.info(
@@ -306,7 +306,7 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error updating ontology entry '{mongo_id}': {e}", exc_info=True
+            f"Error updating ontology entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 
@@ -322,13 +322,13 @@ async def delete_ontology(mongo_id: str) -> bool:
         bool: True if the entry was deleted successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
 
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for deletion."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for deletion."
         )
         return False
 
@@ -336,16 +336,16 @@ async def delete_ontology(mongo_id: str) -> bool:
     try:
         result = await collection.delete_one({"_id": object_id})
         if result.deleted_count > 0:
-            logger.info(f"✅ Ontology entry '{mongo_id}' deleted successfully.")
+            logger.info(f"Ontology entry '{mongo_id}' deleted successfully.")
             return True
         else:
             logger.warning(
-                f"🔍 Ontology entry with _id '{mongo_id}' not found for deletion."
+                f"Ontology entry with _id '{mongo_id}' not found for deletion."
             )
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error deleting ontology entry '{mongo_id}': {e}", exc_info=True
+            f"Error deleting ontology entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 
@@ -360,7 +360,7 @@ async def get_all_ontologized_regest_ids() -> List[str]:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieving all regest_ids."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieving all regest_ids."
         )
         return []
     try:
@@ -371,12 +371,12 @@ async def get_all_ontologized_regest_ids() -> List[str]:
             if "regest_id" in doc:
                 regest_ids.append(doc["regest_id"])
         logger.info(
-            f"✅ Successfully retrieved {len(regest_ids)} regest_ids from collection."
+            f"Successfully retrieved {len(regest_ids)} regest_ids from collection."
         )
         return regest_ids
     except Exception as e:
         logger.error(
-            f"🔥 Error in retrieving RegestIDs for all entries from ontologies collection: {e}",
+            f"Error in retrieving RegestIDs for all entries from ontologies collection: {e}",
             exc_info=True,
         )
         return []
@@ -400,7 +400,7 @@ async def get_mongo_ids_by_regest_id_raw(regest_id: str) -> List[str]:
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for raw _id retrieval."
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for raw _id retrieval."
         )
         return []
 
@@ -411,12 +411,12 @@ async def get_mongo_ids_by_regest_id_raw(regest_id: str) -> List[str]:
             if "_id" in doc and isinstance(doc["_id"], ObjectId):
                 mongo_ids.append(str(doc["_id"]))
         logger.info(
-            f"✅ Found {len(mongo_ids)} raw mongo_ids for regest_id: {regest_id}"
+            f"Found {len(mongo_ids)} raw mongo_ids for regest_id: {regest_id}"
         )
         return mongo_ids
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving raw mongo_ids by regest_id '{regest_id}': {e}",
+            f"Error retrieving raw mongo_ids by regest_id '{regest_id}': {e}",
             exc_info=True,
         )
         return []

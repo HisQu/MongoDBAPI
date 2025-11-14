@@ -141,18 +141,18 @@ async def validate_token(token: str) -> Optional[Dict[str, Any]]:
         user_doc = await get_user_by_id(user_id)
 
         if user_doc and str(user_doc.id) == user_id:
-            logger.info(f"✅ Token for user {user_id} is valid and user exists.")
+            logger.info(f"Token for user {user_id} is valid and user exists.")
             return payload
         else:
             logger.warning(
-                f"❌ Token invalid: User ID {user_id} from token not found or mismatch in DB."
+                f"Token invalid: User ID {user_id} from token not found or mismatch in DB."
             )
             return None
     except JWTError as e:
-        logger.warning(f"🔥 JWT validation failed: {e}")
+        logger.warning(f"JWT validation failed: {e}")
         return None
     except Exception as e:
-        logger.error(f"🔥 Unexpected error during token validation: {e}", exc_info=True)
+        logger.error(f"Unexpected error during token validation: {e}", exc_info=True)
         return None
 
 
@@ -170,7 +170,7 @@ async def add_user(user_data: UserCreate) -> Optional[str]:
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' for user creation."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' for user creation."
         )
         return None
 
@@ -204,16 +204,16 @@ async def add_user(user_data: UserCreate) -> Optional[str]:
 
         result = await collection.insert_one(user_doc)
         if result.inserted_id:
-            logger.info(f"✅ User created with ID: {result.inserted_id}")
+            logger.info(f"User created with ID: {result.inserted_id}")
             return str(result.inserted_id)
         else:
-            logger.error("❌ User creation failed, no ID returned.")
+            logger.error("User creation failed, no ID returned.")
             return None
     except ValueError as ve:
         logger.error(f"Validation error during user creation: {ve}")
         raise
     except Exception as e:
-        logger.error(f"🔥 Error creating user: {e}", exc_info=True)
+        logger.error(f"Error creating user: {e}", exc_info=True)
         return None
 
 
@@ -233,28 +233,28 @@ async def get_user_by_id(user_id: str) -> Optional[UserInDB]:
 
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
-        logger.error("❌ Database collection not found for user ID retrieval.")
+        logger.error("Database collection not found for user ID retrieval.")
         return None
 
     try:
         if not ObjectId.is_valid(user_id):
-            logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+            logger.error(f"Invalid ObjectId format for user_id: {user_id}")
             return None
 
         object_id = ObjectId(user_id)
         user_data = await collection.find_one({"_id": object_id})
 
         if user_data:
-            logger.info(f"✅ User found with ID: {user_id}")
+            logger.info(f"User found with ID: {user_id}")
             if "_id" in user_data and isinstance(user_data["_id"], ObjectId):
                 user_data["_id"] = str(user_data["_id"])
             return UserInDB(**user_data)
         else:
-            logger.info(f"🔍 User not found with ID: {user_id}")
+            logger.info(f"User not found with ID: {user_id}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving user with ID '{user_id}': {e}", exc_info=True
+            f"Error retrieving user with ID '{user_id}': {e}", exc_info=True
         )
         return None
 
@@ -276,7 +276,7 @@ async def get_user_by_username_or_email(identifier: str) -> Optional[UserInDB]:
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' for user retrieval."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' for user retrieval."
         )
         return None
 
@@ -285,16 +285,16 @@ async def get_user_by_username_or_email(identifier: str) -> Optional[UserInDB]:
             {"$or": [{"email": identifier}, {"username": identifier}]}
         )
         if user_data:
-            logger.info(f"✅ User found by identifier: {identifier}")
+            logger.info(f"User found by identifier: {identifier}")
             if "_id" in user_data and isinstance(user_data["_id"], ObjectId):
                 user_data["_id"] = str(user_data["_id"])
             return UserInDB(**user_data)
         else:
-            logger.info(f"🔍 No user found with identifier: {identifier}")
+            logger.info(f"No user found with identifier: {identifier}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving user by identifier '{identifier}': {e}",
+            f"Error retrieving user by identifier '{identifier}': {e}",
             exc_info=True,
         )
         return None
@@ -313,7 +313,7 @@ async def update_user(user_id: str, updates: Dict[str, Any]) -> bool:
         bool: True if the user was updated successfully, False otherwise.
     """
     if not ObjectId.is_valid(user_id):
-        logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+        logger.error(f"Invalid ObjectId format for user_id: {user_id}")
         return False
     if not updates:
         logger.warning(f"No updates provided for user_id: {user_id}")
@@ -322,7 +322,7 @@ async def update_user(user_id: str, updates: Dict[str, Any]) -> bool:
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' for user update."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' for user update."
         )
         return False
 
@@ -352,10 +352,10 @@ async def update_user(user_id: str, updates: Dict[str, Any]) -> bool:
     try:
         result = await collection.update_one({"_id": object_id}, update_doc)
         if result.matched_count == 0:
-            logger.warning(f"🔍 User with ID '{user_id}' not found for update.")
+            logger.warning(f"User with ID '{user_id}' not found for update.")
             return False
         if result.modified_count > 0:
-            logger.info(f"✅ User '{user_id}' updated successfully.")
+            logger.info(f"User '{user_id}' updated successfully.")
             return True
         else:
             logger.info(
@@ -363,7 +363,7 @@ async def update_user(user_id: str, updates: Dict[str, Any]) -> bool:
             )
             return False
     except Exception as e:
-        logger.error(f"🔥 Error updating user '{user_id}': {e}", exc_info=True)
+        logger.error(f"Error updating user '{user_id}': {e}", exc_info=True)
         return False
 
 
@@ -378,13 +378,13 @@ async def delete_user(user_id: str) -> bool:
         bool: True if the user was deleted successfully, False otherwise.
     """
     if not ObjectId.is_valid(user_id):
-        logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+        logger.error(f"Invalid ObjectId format for user_id: {user_id}")
         return False
 
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' for user deletion."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' for user deletion."
         )
         return False
 
@@ -392,13 +392,13 @@ async def delete_user(user_id: str) -> bool:
     try:
         result = await collection.delete_one({"_id": object_id})
         if result.deleted_count > 0:
-            logger.info(f"✅ User '{user_id}' deleted successfully.")
+            logger.info(f"User '{user_id}' deleted successfully.")
             return True
         else:
-            logger.warning(f"🔍 User with ID '{user_id}' not found for deletion.")
+            logger.warning(f"User with ID '{user_id}' not found for deletion.")
             return False
     except Exception as e:
-        logger.error(f"🔥 Error deleting user '{user_id}': {e}", exc_info=True)
+        logger.error(f"Error deleting user '{user_id}': {e}", exc_info=True)
         return False
 
 
@@ -414,13 +414,13 @@ async def add_chat_message(user_id: str, message: ChatMessage) -> bool:
         bool: True if the message was added, False otherwise.
     """
     if not ObjectId.is_valid(user_id):
-        logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+        logger.error(f"Invalid ObjectId format for user_id: {user_id}")
         return False
 
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' to add chat message."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' to add chat message."
         )
         return False
 
@@ -430,14 +430,14 @@ async def add_chat_message(user_id: str, message: ChatMessage) -> bool:
             {"_id": object_id}, {"$push": {"chat_history": message.model_dump()}}
         )
         if result.modified_count > 0:
-            logger.info(f"✅ Chat message added for user {user_id}.")
+            logger.info(f"Chat message added for user {user_id}.")
             return True
         else:
-            logger.warning(f"🔍 User {user_id} not found or chat message not added.")
+            logger.warning(f"User {user_id} not found or chat message not added.")
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error adding chat message for user {user_id}: {e}", exc_info=True
+            f"Error adding chat message for user {user_id}: {e}", exc_info=True
         )
         return False
 
@@ -455,14 +455,14 @@ async def add_created_ontology_link(user_id: str, ontology_id: str) -> bool:
     """
     if not ObjectId.is_valid(user_id) or not ObjectId.is_valid(ontology_id):
         logger.error(
-            f"❌ Invalid ObjectId format for user_id: {user_id} or ontology_id: {ontology_id}"
+            f"Invalid ObjectId format for user_id: {user_id} or ontology_id: {ontology_id}"
         )
         return False
 
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' to add ontology link."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' to add ontology link."
         )
         return False
 
@@ -473,7 +473,7 @@ async def add_created_ontology_link(user_id: str, ontology_id: str) -> bool:
         )
         if result.matched_count == 0:
             logger.error(
-                f"❌ User not found with ID '{user_id}' when trying to add ontology link."
+                f"User not found with ID '{user_id}' when trying to add ontology link."
             )
             return False
 
@@ -485,12 +485,12 @@ async def add_created_ontology_link(user_id: str, ontology_id: str) -> bool:
             return False
 
         logger.info(
-            f"✅ Successfully linked ontology '{ontology_id}' to user '{user_id}'."
+            f"Successfully linked ontology '{ontology_id}' to user '{user_id}'."
         )
         return True
     except Exception as e:
         logger.error(
-            f"🔥 Error adding ontology link for user {user_id}: {e}", exc_info=True
+            f"Error adding ontology link for user {user_id}: {e}", exc_info=True
         )
         return False
 
@@ -508,14 +508,14 @@ async def add_created_annotation_link(user_id: str, annotation_id: str) -> bool:
     """
     if not ObjectId.is_valid(user_id) or not ObjectId.is_valid(annotation_id):
         logger.error(
-            f"❌ Invalid ObjectId format for user_id: {user_id} or annotation_id: {annotation_id}"
+            f"Invalid ObjectId format for user_id: {user_id} or annotation_id: {annotation_id}"
         )
         return False
 
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' to add annotation link."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' to add annotation link."
         )
         return False
 
@@ -525,7 +525,7 @@ async def add_created_annotation_link(user_id: str, annotation_id: str) -> bool:
             {"_id": object_id}, {"$addToSet": {"created_annotations": annotation_id}}
         )
         if result.modified_count > 0:
-            logger.info(f"✅ Annotation link {annotation_id} added to user {user_id}.")
+            logger.info(f"Annotation link {annotation_id} added to user {user_id}.")
             return True
         else:
             logger.info(
@@ -534,7 +534,7 @@ async def add_created_annotation_link(user_id: str, annotation_id: str) -> bool:
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error adding annotation link for user {user_id}: {e}", exc_info=True
+            f"Error adding annotation link for user {user_id}: {e}", exc_info=True
         )
         return False
 
@@ -553,11 +553,11 @@ async def update_last_login(user_id: str, last_login_time: datetime) -> None:
     try:
         success = await update_user(user_id, {"last_login": last_login_time})
         if success:
-            logger.info(f"✅ User {user_id} last_login updated to {last_login_time.isoformat()}")
+            logger.info(f"User {user_id} last_login updated to {last_login_time.isoformat()}")
         else:
-            logger.warning(f"❌ Failed to update last_login for user {user_id}.")
+            logger.warning(f"Failed to update last_login for user {user_id}.")
     except Exception as e: 
-        logger.error(f"🔥 Unexpected error during last_login update for user {user_id}: {e}", exc_info=True)
+        logger.error(f"Unexpected error during last_login update for user {user_id}: {e}", exc_info=True)
 
 async def get_chat_history_by_session_id(user_id: str, session_id: str) -> List[ChatMessage]:
     """
@@ -571,7 +571,7 @@ async def get_chat_history_by_session_id(user_id: str, session_id: str) -> List[
         List[ChatMessage]: A list of ChatMessage objects for the given session, ordered by timestamp.
     """
     if not ObjectId.is_valid(user_id):
-        logger.error(f"❌ Invalid ObjectId format for user_id: {user_id}")
+        logger.error(f"Invalid ObjectId format for user_id: {user_id}")
         return []
     if not session_id:
         logger.warning("Attempted to get chat history with empty session_id.")
@@ -580,7 +580,7 @@ async def get_chat_history_by_session_id(user_id: str, session_id: str) -> List[
     collection = await get_collection(USER_DB_NAME, USER_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{USER_COLLECTION_NAME}' to retrieve chat history."
+            f"Failed to get collection '{USER_COLLECTION_NAME}' to retrieve chat history."
         )
         return []
 
@@ -597,14 +597,14 @@ async def get_chat_history_by_session_id(user_id: str, session_id: str) -> List[
                 if msg.get('session_id') == session_id
             ]
             session_messages.sort(key=lambda m: m.timestamp)
-            logger.info(f"✅ Retrieved {len(session_messages)} chat messages for user {user_id} and session {session_id}.")
+            logger.info(f"Retrieved {len(session_messages)} chat messages for user {user_id} and session {session_id}.")
             return session_messages
         else:
-            logger.info(f"🔍 No chat history found for user {user_id} with session ID {session_id}.")
+            logger.info(f"No chat history found for user {user_id} with session ID {session_id}.")
             return []
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving chat history for user {user_id} and session {session_id}: {e}", exc_info=True
+            f"Error retrieving chat history for user {user_id} and session {session_id}: {e}", exc_info=True
         )
         return []
 

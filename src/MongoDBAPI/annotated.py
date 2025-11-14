@@ -75,7 +75,7 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for annotation creation."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for annotation creation."
         )
         return None
 
@@ -134,7 +134,7 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
         result = await collection.insert_one(annotation_doc)
         if result.inserted_id:
             logger.info(
-                f"✅ Annotated Regest entry created with ID: {result.inserted_id}"
+                f"Annotated Regest entry created with ID: {result.inserted_id}"
             )
             if annotation_data.annotator_id:
                 await flask_mongo.add_created_annotation_link(
@@ -142,13 +142,13 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
                 )
             return str(result.inserted_id)
         else:
-            logger.error("❌ Annotated Regest entry creation failed, no ID returned.")
+            logger.error("Annotated Regest entry creation failed, no ID returned.")
             return None
     except ValueError as ve:
         logger.error(f"Validation error during Annotated Regest creation: {ve}")
         raise
     except Exception as e:
-        logger.error(f"🔥 Error creating Annotated Regest entry: {e}", exc_info=True)
+        logger.error(f"Error creating Annotated Regest entry: {e}", exc_info=True)
         return None
 
 
@@ -171,29 +171,29 @@ async def get_annotated_regest_by_mongo_id(
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval."
         )
         return None
 
     try:
         if not ObjectId.is_valid(mongo_id):
-            logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+            logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
             return None
 
         object_id = ObjectId(mongo_id)
         annotated_data = await collection.find_one({"_id": object_id})
 
         if annotated_data:
-            logger.info(f"✅ Annotated Regest entry found with _id: {mongo_id}")
+            logger.info(f"Annotated Regest entry found with _id: {mongo_id}")
             if "_id" in annotated_data and isinstance(annotated_data["_id"], ObjectId):
                 annotated_data["_id"] = str(annotated_data["_id"])
             return AnnotatedRegestInDB(**annotated_data)
         else:
-            logger.info(f"🔍 Annotated Regest entry not found with _id: {mongo_id}")
+            logger.info(f"Annotated Regest entry not found with _id: {mongo_id}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving Annotated Regest entry by _id '{mongo_id}': {e}",
+            f"Error retrieving Annotated Regest entry by _id '{mongo_id}': {e}",
             exc_info=True,
         )
         return None
@@ -218,7 +218,7 @@ async def get_annotated_regest_by_regest_id(
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
         )
         return []
 
@@ -230,12 +230,12 @@ async def get_annotated_regest_by_regest_id(
                 doc["_id"] = str(doc["_id"])
             annotated_entries.append(AnnotatedRegestInDB(**doc))
         logger.info(
-            f"✅ Found {len(annotated_entries)} annotated Regest entries for regest_id: {regest_id}"
+            f"Found {len(annotated_entries)} annotated Regest entries for regest_id: {regest_id}"
         )
         return annotated_entries
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving Annotated Regest entries by regest_id '{regest_id}': {e}",
+            f"Error retrieving Annotated Regest entries by regest_id '{regest_id}': {e}",
             exc_info=True,
         )
         return []
@@ -251,7 +251,7 @@ async def get_all_annotated_regest_ids() -> List[str]:
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
         )
         return []
     try:
@@ -260,10 +260,10 @@ async def get_all_annotated_regest_ids() -> List[str]:
         async for doc in cursor:
             if "regest_id" in doc:
                 regest_ids.append(doc["regest_id"])
-        logger.info(f"✅ Successfully retrieved {len(regest_ids)} regest_ids from collection.")
+        logger.info(f"Successfully retrieved {len(regest_ids)} regest_ids from collection.")
         return regest_ids
     except Exception as e:
-        logger.error(f"🔥 Error in retrieving RegstIDs for all entries from {ANNOTATED_COLLECTION_NAME} collection: {e}", exc_info=True)
+        logger.error(f"Error in retrieving RegstIDs for all entries from {ANNOTATED_COLLECTION_NAME} collection: {e}", exc_info=True)
         raise
 
 
@@ -279,7 +279,7 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
         bool: True if the entry was updated successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
     if not updates:
         logger.warning(
@@ -290,7 +290,7 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for update."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for update."
         )
         return False
 
@@ -300,7 +300,7 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
     existing_annotated_regest = await get_annotated_regest_by_mongo_id(mongo_id)
     if not existing_annotated_regest:
         logger.warning(
-            f"🔍 Annotated Regest with _id '{mongo_id}' not found for update validation."
+            f"Annotated Regest with _id '{mongo_id}' not found for update validation."
         )
         return False
 
@@ -383,11 +383,11 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
         result = await collection.update_one({"_id": object_id}, update_doc)
         if result.matched_count == 0:
             logger.warning(
-                f"🔍 Annotated Regest with _id '{mongo_id}' not found for update."
+                f"Annotated Regest with _id '{mongo_id}' not found for update."
             )
             return False
         if result.modified_count > 0:
-            logger.info(f"✅ Annotated Regest entry '{mongo_id}' updated successfully.")
+            logger.info(f"Annotated Regest entry '{mongo_id}' updated successfully.")
             return True
         else:
             logger.info(
@@ -396,7 +396,7 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error updating Annotated Regest entry '{mongo_id}': {e}", exc_info=True
+            f"Error updating Annotated Regest entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 
@@ -412,13 +412,13 @@ async def delete_annotated_regest(mongo_id: str) -> bool:
         bool: True if the entry was deleted successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
 
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for deletion."
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for deletion."
         )
         return False
 
@@ -426,16 +426,16 @@ async def delete_annotated_regest(mongo_id: str) -> bool:
     try:
         result = await collection.delete_one({"_id": object_id})
         if result.deleted_count > 0:
-            logger.info(f"✅ Annotated Regest entry '{mongo_id}' deleted successfully.")
+            logger.info(f"Annotated Regest entry '{mongo_id}' deleted successfully.")
             return True
         else:
             logger.warning(
-                f"🔍 Annotated Regest entry with _id '{mongo_id}' not found for deletion."
+                f"Annotated Regest entry with _id '{mongo_id}' not found for deletion."
             )
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error deleting Annotated Regest entry '{mongo_id}': {e}", exc_info=True
+            f"Error deleting Annotated Regest entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 

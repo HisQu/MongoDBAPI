@@ -1,8 +1,0 @@
-pydantic
-werkzeug
-python-jose
-python-dotenv
-pymongo
-black
-asyncio
-email-validator

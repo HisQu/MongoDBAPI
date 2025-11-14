@@ -72,11 +72,11 @@ def batch_convert_in_current_directory():
 
             try:
                 process_file(input_path, output_filename)
-                print(f"✅ Converted: {filename}  ->  {output_filename}")
+                print(f"Converted: {filename}  ->  {output_filename}")
             except json.JSONDecodeError as e:
-                print(f"❌ Error decoding JSON in {filename}: {e}")
+                print(f"Error decoding JSON in {filename}: {e}")
             except Exception as e:
-                print(f"❌ An unexpected error occurred with {filename}: {e}")
+                print(f"An unexpected error occurred with {filename}: {e}")
 
 
 # --- Main execution block ---

@@ -71,7 +71,7 @@ async def get_unannotated_regests_paginated(
     raw_collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if raw_collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval."
         )
         return {
             "items": [],
@@ -135,7 +135,7 @@ async def get_unannotated_regests_paginated(
             "has_next": (offset + len(items)) < total,
         }
     except Exception as e:
-        logger.error(f"🔥 Error retrieving unannotated regests: {e}", exc_info=True)
+        logger.error(f"Error retrieving unannotated regests: {e}", exc_info=True)
         return {
             "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
         }
@@ -154,7 +154,7 @@ async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for Regest creation."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for Regest creation."
         )
         return None
 
@@ -168,10 +168,10 @@ async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
 
         result = await collection.insert_one(regest_doc)
         if result.inserted_id:
-            logger.info(f"✅ Regest raw entry created with ID: {result.inserted_id}")
+            logger.info(f"Regest raw entry created with ID: {result.inserted_id}")
             return str(result.inserted_id)
         else:
-            logger.error("❌ Regest raw entry creation failed, no ID returned.")
+            logger.error("Regest raw entry creation failed, no ID returned.")
             return None
     except DuplicateKeyError:
         logger.warning(f"Attempted to add duplicate Regest with id: {regest_data.id}")
@@ -180,7 +180,7 @@ async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
         logger.error(f"Validation error during Regest raw creation: {ve}")
         raise
     except Exception as e:
-        logger.error(f"🔥 Error creating Regest raw entry: {e}", exc_info=True)
+        logger.error(f"Error creating Regest raw entry: {e}", exc_info=True)
         return None
 
 
@@ -201,29 +201,29 @@ async def get_regest_raw_by_mongo_id(mongo_id: str) -> Optional[RegestRawInDB]:
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval."
         )
         return None
 
     try:
         if not ObjectId.is_valid(mongo_id):
-            logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+            logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
             return None
 
         object_id = ObjectId(mongo_id)
         regest_data = await collection.find_one({"_id": object_id})
 
         if regest_data:
-            logger.info(f"✅ Regest raw entry found with _id: {mongo_id}")
+            logger.info(f"Regest raw entry found with _id: {mongo_id}")
             if "_id" in regest_data and isinstance(regest_data["_id"], ObjectId):
                 regest_data["_id"] = str(regest_data["_id"])
             return RegestRawInDB(**regest_data)
         else:
-            logger.info(f"🔍 Regest raw entry not found with _id: {mongo_id}")
+            logger.info(f"Regest raw entry not found with _id: {mongo_id}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving Regest raw entry by _id '{mongo_id}': {e}",
+            f"Error retrieving Regest raw entry by _id '{mongo_id}': {e}",
             exc_info=True,
         )
         return None
@@ -246,7 +246,7 @@ async def get_regest_raw_by_regest_id(regest_id: str) -> Optional[RegestRawInDB]
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval by custom id."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for retrieval by custom id."
         )
         return None
 
@@ -254,16 +254,16 @@ async def get_regest_raw_by_regest_id(regest_id: str) -> Optional[RegestRawInDB]
         regest_data = await collection.find_one({"id": regest_id})
 
         if regest_data:
-            logger.info(f"✅ Regest raw entry found with custom id: {regest_id}")
+            logger.info(f"Regest raw entry found with custom id: {regest_id}")
             if "_id" in regest_data and isinstance(regest_data["_id"], ObjectId):
                 regest_data["_id"] = str(regest_data["_id"])
             return RegestRawInDB(**regest_data)
         else:
-            logger.info(f"🔍 Regest raw entry not found with custom id: {regest_id}")
+            logger.info(f"Regest raw entry not found with custom id: {regest_id}")
             return None
     except Exception as e:
         logger.error(
-            f"🔥 Error retrieving Regest raw entry by custom id '{regest_id}': {e}",
+            f"Error retrieving Regest raw entry by custom id '{regest_id}': {e}",
             exc_info=True,
         )
         return None
@@ -323,7 +323,7 @@ async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
         bool: True if the entry was updated successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
     if not updates:
         logger.warning(f"No updates provided for Regest raw with mongo_id: {mongo_id}")
@@ -332,7 +332,7 @@ async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for update."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for update."
         )
         return False
 
@@ -342,7 +342,7 @@ async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
     existing_regest = await get_regest_raw_by_mongo_id(mongo_id)
     if not existing_regest:
         logger.warning(
-            f"🔍 Regest raw with _id '{mongo_id}' not found for update validation."
+            f"Regest raw with _id '{mongo_id}' not found for update validation."
         )
         return False
 
@@ -381,10 +381,10 @@ async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
     try:
         result = await collection.update_one({"_id": object_id}, update_doc)
         if result.matched_count == 0:
-            logger.warning(f"🔍 Regest raw with _id '{mongo_id}' not found for update.")
+            logger.warning(f"Regest raw with _id '{mongo_id}' not found for update.")
             return False
         if result.modified_count > 0:
-            logger.info(f"✅ Regest raw entry '{mongo_id}' updated successfully.")
+            logger.info(f"Regest raw entry '{mongo_id}' updated successfully.")
             return True
         else:
             logger.info(
@@ -393,7 +393,7 @@ async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error updating Regest raw entry '{mongo_id}': {e}", exc_info=True
+            f"Error updating Regest raw entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 
@@ -409,13 +409,13 @@ async def delete_regest_raw(mongo_id: str) -> bool:
         bool: True if the entry was deleted successfully, False otherwise.
     """
     if not ObjectId.is_valid(mongo_id):
-        logger.error(f"❌ Invalid ObjectId format for mongo_id: {mongo_id}")
+        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
         return False
 
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"❌ Failed to get collection '{RG_RAW_COLLECTION_NAME}' for deletion."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for deletion."
         )
         return False
 
@@ -423,16 +423,16 @@ async def delete_regest_raw(mongo_id: str) -> bool:
     try:
         result = await collection.delete_one({"_id": object_id})
         if result.deleted_count > 0:
-            logger.info(f"✅ Regest raw entry '{mongo_id}' deleted successfully.")
+            logger.info(f"Regest raw entry '{mongo_id}' deleted successfully.")
             return True
         else:
             logger.warning(
-                f"🔍 Regest raw entry with _id '{mongo_id}' not found for deletion."
+                f"Regest raw entry with _id '{mongo_id}' not found for deletion."
             )
             return False
     except Exception as e:
         logger.error(
-            f"🔥 Error deleting Regest raw entry '{mongo_id}': {e}", exc_info=True
+            f"Error deleting Regest raw entry '{mongo_id}': {e}", exc_info=True
         )
         return False
 
