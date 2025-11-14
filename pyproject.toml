@@ -17,7 +17,7 @@ Repository = "https://github.com/HisQu/MongoDBAPI"
 where = ["src"]
 
 [tool.setuptools.dynamic]
-dependencies = { 
+dependencies = [
     "pydantic",
     "werkzeug",
     "python-jose",
@@ -26,5 +26,5 @@ dependencies = {
     "black",
     "asyncio",
     "email-validator",
- }
+]
 version = { file = ["VERSION.txt"] }
