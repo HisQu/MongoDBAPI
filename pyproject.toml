@@ -6,16 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "MongoDBAPI"
 description = "A backend toolkit for managing users, semantic annotations and ontologies for historical documents."
 authors = [{name = "Rebecca Pongratz", email = "rebecca.fendt@uni-jena.de"}, {name = "Johannes Mitschunas", email = "johannes.mitschunas@uni-jena.de"}, {name = "Patrick Stahl", email = "patrick.stahl@uni-jena.de"}]
-dynamic = ["version", "dependencies"]
+dynamic = ["version"]
 readme = "README.md"
-
-[project.urls]
-Homepage = "https://www.hisqu.de/"
-Repository = "https://github.com/HisQu/MongoDBAPI"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-
 dependencies = [
     "pydantic",
     "werkzeug", 
@@ -26,4 +18,13 @@ dependencies = [
     "asyncio",
     "email-validator",
 ]
+
+[project.urls]
+Homepage = "https://www.hisqu.de/"
+Repository = "https://github.com/HisQu/MongoDBAPI"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
 version = { file = ["VERSION.txt"] }
