@@ -16,10 +16,9 @@ Repository = "https://github.com/HisQu/MongoDBAPI"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.dynamic]
 dependencies = [
     "pydantic",
-    "werkzeug",
+    "werkzeug", 
     "python-jose",
     "python-dotenv",
     "pymongo",
