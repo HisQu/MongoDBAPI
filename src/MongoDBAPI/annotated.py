@@ -1,7 +1,7 @@
 # annotated.py
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any
+from typing import Optional, Any
 from bson import ObjectId
 from pydantic import BaseModel, Field, ConfigDict
 import os
@@ -41,11 +41,17 @@ class AnnotatedRegestCreate(BaseModel):
     regest_id: str = Field(
         ..., description="Links to the 'id' field in the `RG_raw` collection"
     )
-    header_entities: List[Dict[str, Any]] = []
-    subentry_entities: List[Dict[str, Any]] = []
+    header_entities: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="List of annotated entities in the header",
+    )
+    subentry_entities: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="List of annotated entities in the sub-entries",
+    )
     ontology: Optional[OntologyLink] = None
     annotator_id: Optional[str] = None
-    competency_questions: Optional[List[str]] = Field(default_factory=list)
+    competency_questions: Optional[list[str]] = Field(default_factory=list)
 
 
 class AnnotatedRegestInDB(AnnotatedRegestCreate):
@@ -56,7 +62,6 @@ class AnnotatedRegestInDB(AnnotatedRegestCreate):
 
     model_config = ConfigDict(
         populate_by_name=True,
-        json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
         arbitrary_types_allowed=True,
     )
 
@@ -80,6 +85,7 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
         return None
 
     try:
+        # Validate regest_id existence in RG_raw collection
         regest_exists = await rg_raw.get_regest_raw_by_regest_id(
             annotation_data.regest_id
         )
@@ -87,7 +93,16 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
             raise ValueError(
                 f"Referenced Regest with ID '{annotation_data.regest_id}' does not exist in 'RG_raw' collection."
             )
-        logger.info(f"Regest ID '{annotation_data.regest_id}' validated successfully.")
+
+        # Check for existing annotation with same regest_id and version
+        existing_annotation = await collection.find_one(
+            {"regest_id": annotation_data.regest_id, "version": annotation_data.version}
+        )
+        if existing_annotation:
+            raise ValueError(
+                f"An annotation for Regest ID '{annotation_data.regest_id}' with version '{annotation_data.version}' already exists."
+            )
+
 
         if annotation_data.ontology:
             if not annotation_data.ontology.ontology_collection_id:
@@ -107,9 +122,6 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
                 raise ValueError(
                     f"Referenced Ontology with ID '{annotation_data.ontology.ontology_collection_id}' does not exist in 'ontologies' collection."
                 )
-            logger.info(
-                f"Ontology ID '{annotation_data.ontology.ontology_collection_id}' validated successfully."
-            )
 
         if annotation_data.annotator_id:
             if not ObjectId.is_valid(annotation_data.annotator_id):
@@ -124,9 +136,6 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
                 raise ValueError(
                     f"Referenced Annotator with ID '{annotation_data.annotator_id}' does not exist in 'flask_mongo' collection."
                 )
-            logger.info(
-                f"Annotator ID '{annotation_data.annotator_id}' validated successfully."
-            )
 
         annotation_doc = annotation_data.model_dump(by_alias=True, exclude_none=True)
         annotation_doc["created_at"] = datetime.now(timezone.utc)
@@ -150,7 +159,6 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
     except Exception as e:
         logger.error(f"Error creating Annotated Regest entry: {e}", exc_info=True)
         return None
-
 
 async def get_annotated_regest_by_mongo_id(
     mongo_id: str,
@@ -198,10 +206,9 @@ async def get_annotated_regest_by_mongo_id(
         )
         return None
 
-
-async def get_annotated_regest_by_regest_id(
+async def get_annotated_regests_by_regest_id(
     regest_id: str,
-) -> List[AnnotatedRegestInDB]:
+) -> list[AnnotatedRegestInDB]:
     """
     Retrieves all annotated Regest entries linked to a specific raw Regest ID.
 
@@ -209,7 +216,7 @@ async def get_annotated_regest_by_regest_id(
         regest_id (str): The 'id' field from the `RG_raw` collection that this annotation links to.
 
     Returns:
-        List[AnnotatedRegestInDB]: A list of Pydantic AnnotatedRegestInDB models.
+        list[AnnotatedRegestInDB]: A list of Pydantic AnnotatedRegestInDB models.
     """
     if not regest_id:
         logger.warning("Attempted to get annotated Regests with empty regest_id.")
@@ -239,14 +246,59 @@ async def get_annotated_regest_by_regest_id(
             exc_info=True,
         )
         return []
+    
+async def get_annotated_regest_by_id_and_version(
+    regest_id: str,
+    version: str,
+) -> Optional[AnnotatedRegestInDB]:
+    """
+    Retrieves a single annotated Regest entry by regest_id and version.
 
+    Args:
+        regest_id (str): The 'id' field from the `RG_raw` collection.
+        version (str): The version of the annotation guidelines.
 
-async def get_all_annotated_regest_ids() -> List[str]:
+    Returns:
+        Optional[AnnotatedRegestInDB]: The Pydantic AnnotatedRegestInDB model if found, None otherwise.
+    """
+    if not regest_id or not version:
+        logger.warning(
+            "Attempted to get annotated Regest without regest_id and/or version."
+        )
+        return None
+
+    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id and version."
+        )
+        return None
+
+    try:
+        doc = await collection.find_one({"regest_id": regest_id, "version": version})
+        if not doc:
+            logger.info(
+                f"Annotated Regest entry not found for regest_id='{regest_id}' and version='{version}'."
+            )
+            return None
+
+        if "_id" in doc and isinstance(doc["_id"], ObjectId):
+            doc["_id"] = str(doc["_id"])
+
+        return AnnotatedRegestInDB(**doc)
+    except Exception as e:
+        logger.error(
+            f"Error retrieving Annotated Regest entry for regest_id='{regest_id}' and version='{version}': {e}",
+            exc_info=True,
+        )
+        return None
+
+async def get_all_annotated_regest_ids() -> list[str]:
     """
     Retrieves all regest_ids from every entry in the annotated collection as a list of strings.
 
     Returns:
-        List[str]: A list of regest_id strings.
+        list[str]: A list of regest_id strings.
     """
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
     if collection is None:
@@ -266,24 +318,48 @@ async def get_all_annotated_regest_ids() -> List[str]:
         logger.error(f"Error in retrieving RegstIDs for all entries from {ANNOTATED_COLLECTION_NAME} collection: {e}", exc_info=True)
         raise
 
-
-async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> bool:
+async def update_annotated_regest(
+    regest_id: str,
+    version: str,
+    updates: dict[str, Any],
+) -> bool:
     """
-    Updates an existing annotated Regest entry.
+    Updates an existing annotated Regest entry identified by (regest_id, version).
 
     Args:
-        mongo_id (str): The MongoDB ObjectId (as a string) of the entry to update.
-        updates (Dict[str, Any]): A dictionary containing the fields to update.
+        regest_id (str): The 'id' field from the `RG_raw` collection.
+        version (str): The version of the annotation guidelines.
+        updates (dict[str, Any]): A dictionary containing the fields to update.
 
     Returns:
         bool: True if the entry was updated successfully, False otherwise.
     """
-    if not ObjectId.is_valid(mongo_id):
-        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
+    if not regest_id or not version:
+        logger.error(
+            "Attempted to update annotated Regest without regest_id and/or version."
+        )
         return False
+
     if not updates:
         logger.warning(
-            f"No updates provided for annotated Regest with mongo_id: {mongo_id}"
+            f"No updates provided for annotated Regest with regest_id='{regest_id}', version='{version}'."
+        )
+        return False
+
+    # dont allow changes to core fields of the regest
+    immutable_fields = ["regest_id", "version", "created_at"]
+    for field in immutable_fields:
+        if field in updates:
+            logger.warning(
+                f"Attempted to change immutable/system-managed field '{field}' "
+                f"for annotated Regest regest_id='{regest_id}', version='{version}'. Ignoring."
+            )
+            updates.pop(field, None)
+
+    if not updates:
+        logger.warning(
+            f"After removing immutable fields, no updates remain for annotated Regest "
+            f"with regest_id='{regest_id}', version='{version}'."
         )
         return False
 
@@ -294,22 +370,34 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
         )
         return False
 
-    object_id = ObjectId(mongo_id)
-    update_doc = {"$set": {}}
-
-    existing_annotated_regest = await get_annotated_regest_by_mongo_id(mongo_id)
+    # fetch existing entry and merge updates for validation
+    existing_annotated_regest = await get_annotated_regest_by_id_and_version(regest_id, version)
     if not existing_annotated_regest:
         logger.warning(
-            f"Annotated Regest with _id '{mongo_id}' not found for update validation."
+            f"Annotated Regest with regest_id='{regest_id}', version='{version}' "
+            f"not found for update."
         )
         return False
 
+    try:
+        object_id = ObjectId(existing_annotated_regest.mongo_id)
+    except Exception:
+        logger.error(
+            f"Stored mongo_id '{existing_annotated_regest.mongo_id}' is not a valid ObjectId "
+            f"for annotated Regest regest_id='{regest_id}', version='{version}'."
+        )
+        return False
+
+    update_doc = {"$set": {}}
+
+    # Merge existing and new data
     merged_data = existing_annotated_regest.model_dump(
         by_alias=False, exclude_none=True
     )
     merged_data.update(updates)
 
     try:
+        # collect fields to be validated
         validation_data = {
             k: v
             for k, v in merged_data.items()
@@ -329,7 +417,8 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
 
             if not ObjectId.is_valid(ontology_link_obj.ontology_collection_id):
                 raise ValueError(
-                    f"Invalid ObjectId format for ontology_collection_id in update: {ontology_link_obj.ontology_collection_id}"
+                    "Invalid ObjectId format for ontology_collection_id in update: "
+                    f"{ontology_link_obj.ontology_collection_id}"
                 )
 
             validation_data["ontology"] = ontology_link_obj.model_dump()
@@ -340,20 +429,18 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
         ):
             if not ObjectId.is_valid(validation_data["annotator_id"]):
                 raise ValueError(
-                    f"Invalid ObjectId format for annotator_id in update: {validation_data['annotator_id']}"
+                    "Invalid ObjectId format for annotator_id in update: "
+                    f"{validation_data['annotator_id']}"
                 )
 
+        # validate merged data against model
         AnnotatedRegestCreate(**validation_data)
     except Exception as e:
         logger.error(f"Validation error for Annotated Regest update: {e}")
         raise
 
+    # construct update document
     for key, value in updates.items():
-        if key in ["regest_id", "created_at"]:
-            logger.warning(
-                f"Attempted to change immutable/system-managed field '{key}' for annotated Regest {mongo_id}. Ignoring."
-            )
-            continue
         if key == "ontology":
             if value is None:
                 update_doc["$set"][key] = None
@@ -361,21 +448,22 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
                 update_doc["$set"][key] = OntologyLink(**value).model_dump()
             else:
                 logger.warning(
-                    f"Attempted to update 'ontology' with invalid type for annotated Regest {mongo_id}. Ignoring."
+                    f"Attempted to update 'ontology' with invalid type for annotated Regest "
+                    f"regest_id='{regest_id}', version='{version}'. Ignoring."
                 )
                 continue
         elif key in ["header_entities", "subentry_entities"] and isinstance(
             value, list
         ):
             update_doc["$set"][key] = value
-        elif key == "annotator_id":
-            update_doc["$set"][key] = value
         else:
+            # annotator_id, competency_questions, etc. 
             update_doc["$set"][key] = value
 
     if not update_doc["$set"]:
         logger.warning(
-            f"No valid fields to update provided for annotated Regest with mongo_id: {mongo_id}"
+            f"No valid fields to update provided for annotated Regest with "
+            f"regest_id='{regest_id}', version='{version}'."
         )
         return False
 
@@ -383,23 +471,28 @@ async def update_annotated_regest(mongo_id: str, updates: Dict[str, Any]) -> boo
         result = await collection.update_one({"_id": object_id}, update_doc)
         if result.matched_count == 0:
             logger.warning(
-                f"Annotated Regest with _id '{mongo_id}' not found for update."
+                f"Annotated Regest with _id '{object_id}' not found for update "
+                f"(regest_id='{regest_id}', version='{version}')."
             )
             return False
         if result.modified_count > 0:
-            logger.info(f"Annotated Regest entry '{mongo_id}' updated successfully.")
+            logger.info(
+                f"Annotated Regest entry for regest_id='{regest_id}', version='{version}' updated successfully."
+            )
             return True
         else:
             logger.info(
-                f"Annotated Regest entry '{mongo_id}' found but no changes applied (modified_count=0)."
+                f"Annotated Regest entry for regest_id='{regest_id}', version='{version}' "
+                f"found but no changes applied (modified_count=0)."
             )
             return False
     except Exception as e:
         logger.error(
-            f"Error updating Annotated Regest entry '{mongo_id}': {e}", exc_info=True
+            f"Error updating Annotated Regest entry for regest_id='{regest_id}', "
+            f"version='{version}': {e}",
+            exc_info=True,
         )
         return False
-
 
 async def delete_annotated_regest(mongo_id: str) -> bool:
     """
@@ -446,7 +539,8 @@ if __name__ == "__main__":
     async def main():
 
         test_regest_id_for_update = "10300643"
-        regest = await get_annotated_regest_by_regest_id(test_regest_id_for_update)
+        test_version_for_update = "1.0"
+        regest = await get_annotated_regest_by_id_and_version(test_regest_id_for_update, test_version_for_update)
         logger.info(regest)
 
         res = await get_all_annotated_regest_ids()

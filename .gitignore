@@ -3,6 +3,6 @@
 .venv/
 venv/
 /backend/__pycache__/
-MongoDBAPI.egg-info
+*.egg-info
 .vscode
 __pycache__

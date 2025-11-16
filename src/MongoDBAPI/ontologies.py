@@ -65,7 +65,6 @@ class OntologyInDB(OntologyCreate):
 
     model_config = ConfigDict(
         populate_by_name=True,
-        json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
         arbitrary_types_allowed=True,
     )
 

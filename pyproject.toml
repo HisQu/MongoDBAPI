@@ -17,6 +17,8 @@ dependencies = [
     "black",
     "asyncio",
     "email-validator",
+    "pytest-asyncio",
+    "motor",
 ]
 
 [project.urls]
