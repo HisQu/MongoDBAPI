@@ -117,7 +117,7 @@ async def add_message(mongo_id: str, agent: str, message: str):
             {"_id": object_id},
             {
                 "$set": {
-                    f"chat_content.{datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")}": {
+                    f"chat_content.{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')}": {
                         agent: message
                     }
                 }
