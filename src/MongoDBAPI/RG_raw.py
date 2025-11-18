@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any
+from typing import Optional, Any
 from bson import ObjectId
 from pydantic import BaseModel, Field, ConfigDict
 import sys
@@ -29,9 +29,11 @@ class RegestRawCreate(BaseModel):
         description="Unique string identifier for the Regest entry (e.g., '10301020')",
     )
     header: str = Field(..., description="The main header text of the Regest")
-    subentries: List[str] = Field(
+    subentries: list[str] = Field(
         ..., description="An array of sub-entries for the Regest"
     )
+    resolved_header: Optional[str] = None
+    resolved_subentries: Optional[list[str]] = None
 
 
 class RegestRawInDB(RegestRawCreate):
@@ -40,19 +42,15 @@ class RegestRawInDB(RegestRawCreate):
     mongo_id: str = Field(alias="_id")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-    resolved_header: Optional[str] = Field(None, description="Header with abbreviations resolved")
-    resolved_subentries: Optional[List[str]] = Field(None, description="Subentries with abbreviations resolved")
-
     model_config = ConfigDict(
         populate_by_name=True,
-        json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
         arbitrary_types_allowed=True,
     )
 
 
 async def get_unannotated_regests_paginated(
     page: int = 1, page_size: int = 50
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Retrieves a paginated list of raw Regest entries that have no corresponding annotations.
 
