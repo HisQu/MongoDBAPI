@@ -32,8 +32,8 @@ class RegestRawCreate(BaseModel):
     subentries: list[str] = Field(
         ..., description="An array of sub-entries for the Regest"
     )
-    resolved_header: Optional[str] = None
-    resolved_subentries: Optional[list[str]] = None
+    resolved_header: Optional[str] = Field(None, description="Header with abbreviations resolved")
+    resolved_subentries: Optional[list[str]] = Field(None, description="Subentries with abbreviations resolved")
 
 
 class RegestRawInDB(RegestRawCreate):
@@ -309,7 +309,7 @@ async def get_regest_header_and_subentry(regest_id: str, subentry_index: int) ->
         return None
 
 
-async def update_regest_raw(mongo_id: str, updates: Dict[str, Any]) -> bool:
+async def update_regest_raw(mongo_id: str, updates: dict[str, Any]) -> bool:
     """
     Updates an existing raw Regest entry.
 
