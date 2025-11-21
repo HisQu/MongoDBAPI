@@ -1,5 +1,3 @@
-# test_regests.py
-
 import os
 import pytest
 import pytest_asyncio
@@ -18,6 +16,15 @@ from MongoDBAPI.annotated import (
     update_annotated_regest,
 )
 
+import MongoDBAPI.ontologies as ontologies
+from MongoDBAPI.ontologies import (
+    OntologyCreate,
+    add_ontology,
+    get_ontology_by_regest_id,
+    get_ontology_by_id_and_version,
+    update_ontology,
+)
+
 TEST_DB_NAME = "UserData_test_regests"
 
 
@@ -30,6 +37,7 @@ async def use_test_database():
     # Link to test database
     rg_raw.RG_RAW_DB_NAME = TEST_DB_NAME
     annotated.ANNOTATED_DB_NAME = TEST_DB_NAME
+    ontologies.ONTOLOGY_DB_NAME = TEST_DB_NAME
 
     yield
 
@@ -38,6 +46,30 @@ async def use_test_database():
     client = AsyncIOMotorClient(mongo_uri)
     await client.drop_database(TEST_DB_NAME)
     client.close()
+
+
+@pytest_asyncio.fixture
+async def mock_ontology_dependencies(monkeypatch):
+    """
+    Mocks flask dependencies for ontologies so we dont need real users in tests.
+    """
+
+    async def fake_get_user_by_id(user_id: str):
+        return {"_id": user_id, "name": "Test User"}
+
+    async def fake_add_created_ontology_link(user_id: str, ontology_id: str):
+        # noop
+        return True
+
+    monkeypatch.setattr(ontologies.flask_mongo, "get_user_by_id", fake_get_user_by_id)
+    monkeypatch.setattr(
+        ontologies.flask_mongo,
+        "add_created_ontology_link",
+        fake_add_created_ontology_link,
+    )
+
+    yield
+
 
 
 # RG_raw tests
@@ -217,3 +249,160 @@ async def test_add_annotated_regest_prevents_duplicate_version_for_same_regest()
     # second create with same (regest_id, version) should raise ValueError
     with pytest.raises(ValueError):
         await add_annotated_regest(base_ann)
+
+
+# Ontologies test
+# ---------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_add_ontology_and_get_all_versions_for_regest(mock_ontology_dependencies):
+    """
+    Creates a raw regest, then two ontology snippets with different versions
+    and checks if get_ontology_by_regest_id returns both.
+    """
+    regest_id = "TST_ONT_01"
+
+    raw_regest = RegestRawCreate(
+        id=regest_id,
+        header="Regest für Ontologie-Tests",
+        subentries=["Subentry ONT A"],
+    )
+    await add_regest_raw(raw_regest)
+
+    creator_id = "test_creator_1"
+
+    ont_v1 = OntologyCreate(
+        regest_id=regest_id,
+        ontology_name="Ontology v1",
+        explanation="Erste Version",
+        abox="ABox v1",
+        tbox="TBox v1",
+        creator_id=creator_id,
+        version="1.0.0",
+        annotations=[],
+    )
+    id_v1 = await add_ontology(ont_v1)
+    assert id_v1 is not None
+
+    ont_v2 = OntologyCreate(
+        regest_id=regest_id,
+        ontology_name="Ontology v2",
+        explanation="Zweite Version",
+        abox="ABox v2",
+        tbox="TBox v2",
+        creator_id=creator_id,
+        version="1.1.0",
+        annotations=[
+            {"annotations_collection_id": "68694b7b5d7df43313a44bfd"},
+        ],
+    )
+    id_v2 = await add_ontology(ont_v2)
+    assert id_v2 is not None
+
+    all_for_regest = await get_ontology_by_regest_id(regest_id)
+    assert len(all_for_regest) == 2
+    versions = sorted(o.version for o in all_for_regest)
+    assert versions == ["1.0.0", "1.1.0"]
+
+
+@pytest.mark.asyncio
+async def test_get_ontology_by_regest_id_and_version_and_update(mock_ontology_dependencies):
+    """
+    Creates an ontology for (regest_id, version), fetches it specifically
+    via get_ontology and then updates it with update_ontology.
+    """
+    regest_id = "TST_ONT_02"
+    version = "2.0.0"
+
+    raw_regest = RegestRawCreate(
+        id=regest_id,
+        header="Regest für gezielte Ontologie-Version",
+        subentries=["Subentry ONT X"],
+    )
+    await add_regest_raw(raw_regest)
+
+    creator_id = "test_creator_2"
+
+    ont = OntologyCreate(
+        regest_id=regest_id,
+        ontology_name="Ontology v2.0.0",
+        explanation="Initiale Erklärung",
+        abox={"abox": "content_v2"},
+        tbox={"tbox": "content_v2"},
+        creator_id=creator_id,
+        version=version,
+        annotations=[],
+    )
+    await add_ontology(ont)
+
+    # fetch per (regest_id, version)
+    fetched = await get_ontology_by_id_and_version(regest_id, version)
+    assert fetched is not None
+    assert fetched.regest_id == regest_id
+    assert fetched.version == version
+    assert fetched.ontology_name == "Ontology v2.0.0"
+    assert fetched.explanation == "Initiale Erklärung"
+
+    # update some fields
+    new_explanation = "Geänderte Erklärung"
+    new_annotations = [
+        {"annotations_collection_id": "AAA111"},
+        {"annotations_collection_id": "BBB222"},
+    ]
+
+    updated_ok = await update_ontology(
+        regest_id,
+        version,
+        {
+            "explanation": new_explanation,
+            "annotations": new_annotations,
+        },
+    )
+    assert updated_ok is True
+
+    # fetch again to verify changes
+    fetched_after_update = await get_ontology_by_id_and_version(regest_id, version)
+    assert fetched_after_update is not None
+    assert fetched_after_update.explanation == new_explanation
+    assert len(fetched_after_update.annotations) == 2
+    assert fetched_after_update.annotations[0].annotations_collection_id == "AAA111"
+
+
+@pytest.mark.asyncio
+async def test_add_ontology_prevents_duplicate_version_for_same_regest(
+    mock_ontology_dependencies,
+):
+    """
+    Check if add_ontology prevents adding a second ontology
+    with the same (regest_id, version) by raising an error (ValueError).
+    """
+    regest_id = "TST_ONT_DUP"
+    version = "3.0.0"
+
+    raw_regest = RegestRawCreate(
+        id=regest_id,
+        header="Regest für Ontologie-Duplicate-Test",
+        subentries=["Subentry ONT D"],
+    )
+    await add_regest_raw(raw_regest)
+
+    creator_id = "test_creator_3"
+
+    base_ont = OntologyCreate(
+        regest_id=regest_id,
+        ontology_name="Ontology Duplicate",
+        explanation="Duplicate-Test",
+        abox="ABox dup",
+        tbox="TBox dup",
+        creator_id=creator_id,
+        version=version,
+        annotations=[],
+    )
+
+    # firs create is ok
+    first_id = await add_ontology(base_ont)
+    assert first_id is not None
+
+    # second create with same (regest_id, version) should raise ValueError
+    with pytest.raises(ValueError):
+        await add_ontology(base_ont)
