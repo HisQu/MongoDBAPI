@@ -29,11 +29,10 @@ TEST_DB_NAME = "UserData_test_regests"
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def use_test_database():
+async def use_test_database(monkeypatch):
     """
     Ensures that all tests use a separate test database, which is dropped after each test.
     """
-
     # Link to test database
     rg_raw.RG_RAW_DB_NAME = TEST_DB_NAME
     annotated.ANNOTATED_DB_NAME = TEST_DB_NAME
@@ -44,7 +43,10 @@ async def use_test_database():
     # drop test database after test
     mongo_uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
     client = AsyncIOMotorClient(mongo_uri)
-    await client.drop_database(TEST_DB_NAME)
+    db = client[TEST_DB_NAME]
+    for name in await db.list_collection_names():
+        await db.drop_collection(name)
+
     client.close()
 
 
