@@ -483,9 +483,10 @@ async def update_annotated_regest(
         else:
             logger.info(
                 f"Annotated Regest entry for regest_id='{regest_id}', version='{version}' "
-                f"found but no changes applied (modified_count=0)."
+                f"found but no changes applied."
             )
-            return False
+            # still return true as the operation was successful and this is needed for our frontend logic
+            return True
     except Exception as e:
         logger.error(
             f"Error updating Annotated Regest entry for regest_id='{regest_id}', "
@@ -494,18 +495,24 @@ async def update_annotated_regest(
         )
         return False
 
-async def delete_annotated_regest(mongo_id: str) -> bool:
+async def delete_annotated_regest(
+    regest_id: str,
+    version: str,
+) -> bool:
     """
-    Deletes an annotated Regest entry from the database.
+    Deletes an annotated Regest entry identified by (regest_id, version).
 
     Args:
-        mongo_id (str): The MongoDB ObjectId (as a string) of the entry to delete.
+        regest_id (str): The 'id' field from the `RG_raw` collection.
+        version (str): The version of the annotation guidelines.
 
     Returns:
         bool: True if the entry was deleted successfully, False otherwise.
     """
-    if not ObjectId.is_valid(mongo_id):
-        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
+    if not regest_id or not version:
+        logger.error(
+            "Attempted to delete annotated Regest without regest_id and/or version."
+        )
         return False
 
     collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
@@ -515,20 +522,22 @@ async def delete_annotated_regest(mongo_id: str) -> bool:
         )
         return False
 
-    object_id = ObjectId(mongo_id)
     try:
-        result = await collection.delete_one({"_id": object_id})
+        result = await collection.delete_one({"regest_id": regest_id, "version": version})
         if result.deleted_count > 0:
-            logger.info(f"Annotated Regest entry '{mongo_id}' deleted successfully.")
+            logger.info(
+                f"Annotated Regest entry for regest_id='{regest_id}', version='{version}' deleted successfully."
+            )
             return True
         else:
             logger.warning(
-                f"Annotated Regest entry with _id '{mongo_id}' not found for deletion."
+                f"Annotated Regest entry with regest_id='{regest_id}', version='{version}' not found for deletion."
             )
             return False
     except Exception as e:
         logger.error(
-            f"Error deleting Annotated Regest entry '{mongo_id}': {e}", exc_info=True
+            f"Error deleting Annotated Regest entry for regest_id='{regest_id}', version='{version}': {e}",
+            exc_info=True,
         )
         return False
 
