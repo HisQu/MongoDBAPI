@@ -17,7 +17,6 @@ A comprehensive backend toolkit for managing users, semantic annotations, and on
 - [Installing Instructions](#installing-instructions)
   * [Prerequisites](#prerequisites)
   * [Step by Step](#step-by-step)
-- [Development](#development)
 
 <!-- tocstop -->
 
