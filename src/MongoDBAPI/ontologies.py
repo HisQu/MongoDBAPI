@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any, Union
+from typing import Optional, Any, Union
 from bson import ObjectId
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
 import sys
@@ -24,15 +24,22 @@ class OntologyDataPayload(BaseModel):
     """Pydantic model for the detailed ontology content."""
 
     explanation: str = Field(..., description="Explanation part of the ontology")
-    abox: Union[Dict[str, Any], str] = Field(
+    abox: Union[dict[str, Any], str] = Field(
         ...,
         description="ABox (Assertional Box) of the ontology. Can be JSON object or string.",
     )
-    tbox: Union[Dict[str, Any], str] = Field(
+    tbox: Union[dict[str, Any], str] = Field(
         ...,
         description="TBox (Terminological Box) of the ontology. Can be JSON object or string.",
     )
 
+class AnnotationLink(BaseModel):
+    """Pydantic model for linking annotations to ontology entries."""
+
+    annotations_collection_id: str = Field(
+        ...,
+        description="MongoDB ObjectId of the annotation entry (links to `annotations` collection)",
+    )
 
 class OntologyCreate(BaseModel):
     """Pydantic model for creating a new ontology entry."""
@@ -46,14 +53,19 @@ class OntologyCreate(BaseModel):
     explanation: str = Field(
         ..., description="A human-readable explanation of the ontology snippet"
     )
-    abox: Union[Dict[str, Any], str] = Field(..., description="Actual OWL ABox content")
-    tbox: Union[Dict[str, Any], str] = Field(..., description="Actual OWL TBox content")
+    abox: Union[dict[str, Any], str] = Field(..., description="Actual OWL ABox content")
+    tbox: Union[dict[str, Any], str] = Field(..., description="Actual OWL TBox content")
     creator_id: str = Field(
         ...,
         description="MongoDB ObjectId of the user who created this ontology snippet (links to `flask_mongo`'s `_id`)",
     )
-    version: Optional[str] = Field(
-        None, description="(Optional) Version of the ontology snippet"
+    version: str = Field(
+        ..., 
+        description=" Version of the ontology snippet"
+    )
+    annotations: Optional[list[AnnotationLink]] = Field(
+        default_factory=list,
+        description="List of linked annotations associated with this ontology entry",
     )
 
 
@@ -65,7 +77,6 @@ class OntologyInDB(OntologyCreate):
 
     model_config = ConfigDict(
         populate_by_name=True,
-        json_encoders={ObjectId: str, datetime: lambda dt: dt.isoformat()},
         arbitrary_types_allowed=True,
     )
 
@@ -113,6 +124,17 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
 
         ontology_doc = ontology_data.model_dump(by_alias=True, exclude_none=True)
         ontology_doc["created_at"] = datetime.now(timezone.utc)
+
+        # check for existing ontology with same regest_id and version
+        existing_ontology = await collection.find_one({
+            "regest_id": ontology_data.regest_id,
+            "version": ontology_data.version
+        })
+        if existing_ontology:
+            raise ValueError(
+                f"Ontology entry for regest_id '{ontology_data.regest_id}' "
+                f"and version '{ontology_data.version}' already exists."
+            )
 
         result = await collection.insert_one(ontology_doc)
         if result.inserted_id:
@@ -184,7 +206,8 @@ async def get_ontology_by_mongo_id(mongo_id: str) -> Optional[OntologyInDB]:
         return None
 
 
-async def get_ontology_by_regest_id(regest_id: str) -> List[OntologyInDB]:
+
+async def get_ontology_by_regest_id(regest_id: str) -> list[OntologyInDB]:
     """
     Retrieves all ontology entries linked to a specific raw Regest ID.
 
@@ -230,22 +253,102 @@ async def get_ontology_by_regest_id(regest_id: str) -> List[OntologyInDB]:
         )
         return []
 
-
-async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
+async def get_ontology_by_id_and_version(regest_id: str, version: str) -> Optional[OntologyInDB]:
     """
-    Updates an existing ontology entry.
+    Retrieves a single ontology entry by regest_id and ontology version.
 
     Args:
-        mongo_id (str): The MongoDB ObjectId (as a string) of the entry to update.
+        regest_id (str): The 'id' field from the `RG_raw` collection.
+        version (str): The version of the ontology snippet.
 
+    Returns:
+        Optional[OntologyInDB]: The Pydantic OntologyInDB model if found, None otherwise.
+    """
+    if not regest_id or not version:
+        logger.warning(
+            "Attempted to get ontology without regest_id and/or version."
+        )
+        return None
+
+    collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for retrieval by regest_id and version."
+        )
+        return None
+
+    try:
+        doc = await collection.find_one({"regest_id": regest_id, "version": version})
+        if not doc:
+            logger.info(
+                f"Ontology entry not found for regest_id='{regest_id}' and version='{version}'."
+            )
+            return None
+
+        if "_id" in doc and isinstance(doc["_id"], ObjectId):
+            doc["_id"] = str(doc["_id"])
+
+        try:
+            ontology = OntologyInDB(**doc)
+        except ValidationError as e:
+            logger.error(
+                f"Validation error for OntologyInDB retrieved for regest_id='{regest_id}', "
+                f"version='{version}': {e}",
+                exc_info=True,
+            )
+            return None
+
+        logger.info(
+            f"Ontology entry found for regest_id='{regest_id}', version='{version}'."
+        )
+        return ontology
+    except Exception as e:
+        logger.error(
+            f"Error retrieving ontology entry for regest_id='{regest_id}', "
+            f"version='{version}': {e}",
+            exc_info=True,
+        )
+        return None
+
+async def update_ontology(regest_id: str,
+                          version: str,
+                          updates: dict[str, Any]
+) -> bool:
+    """
+    Updates an existing ontology entry identified by (regest_id, version).
+
+    Args:
+        regest_id (str): The 'id' field from the `RG_raw` collection.
+        version (str): The version of the ontology snippet.
+        updates (Dict[str, Any]): A dictionary containing the fields to update.
     Returns:
         bool: True if the entry was updated successfully, False otherwise.
     """
-    if not ObjectId.is_valid(mongo_id):
-        logger.error(f"Invalid ObjectId format for mongo_id: {mongo_id}")
+
+    if not regest_id or not version:
+        logger.warning(
+            "Attempted to update ontology without regest_id and/or version."
+        )
         return False
+    
     if not updates:
-        logger.warning(f"No updates provided for ontology with mongo_id: {mongo_id}")
+        logger.warning(
+            f"No updates provided for ontology with regest_id: {regest_id} and version: {version}"
+        )
+        return False
+
+    immutable_fields=["regest_id", "version", "created_at", "creator_id"]
+    for field in immutable_fields:
+        if field in updates:
+            logger.warning(
+                f"Attempted to change immutable/system-managed field '{field}' for ontology with regest_id: {regest_id} and version: {version}. Ignoring."
+            )
+            updates.pop(field)
+
+    if not updates:
+        logger.warning(
+            f"No valid fields to update provided for ontology with regest_id: {regest_id} and version: {version}"
+        )
         return False
 
     collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
@@ -254,62 +357,113 @@ async def update_ontology(mongo_id: str, updates: Dict[str, Any]) -> bool:
             f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for update."
         )
         return False
-
-    object_id = ObjectId(mongo_id)
-    update_doc = {"$set": {}}
-
-    existing_ontology = await get_ontology_by_mongo_id(mongo_id)
+    
+    existing_ontology = await get_ontology_by_id_and_version(regest_id, version)
     if not existing_ontology:
-        logger.warning(
-            f"Ontology with _id '{mongo_id}' not found for update validation."
+        return False
+    
+    try:
+        object_id = ObjectId(existing_ontology.mongo_id)
+    except Exception as e:
+        logger.error(
+            f"Error converting mongo_id '{existing_ontology.mongo_id}' to ObjectId: {e}",
+            exc_info=True,
         )
         return False
+    
+    update_doc = {"$set": {}}
 
+    # merge existing data with updates for validation
     merged_data = existing_ontology.model_dump(by_alias=False, exclude_none=True)
     merged_data.update(updates)
 
     try:
-
         validation_data = {
             k: v for k, v in merged_data.items() if k in OntologyCreate.model_fields
         }
         OntologyCreate(**validation_data)
+
+        # cast annotations in annotationlinks if present
+        if "annotations" in validation_data and validation_data["annotations"] is not None:
+            if isinstance(validation_data["annotations"], list):
+                links: list[AnnotationLink] = []
+                for item in validation_data["annotations"]:
+                    if isinstance(item, dict):
+                        links.append(AnnotationLink(**item))
+                    elif isinstance(item, AnnotationLink):
+                        links.append(item)
+                    else:
+                        raise ValueError(
+                            f"Invalid annotation link format: {item}"
+                        )
+                # dump in plain dicts again
+                validation_data["annotations"] = [link.model_dump() for link in links]
+            else:
+                raise ValueError(
+                    "Annotations field must be a list of AnnotationLink or dicts."
+                )
+            
     except Exception as e:
         logger.error(f"Validation error for ontology update: {e}")
         raise
-    for key, value in updates.items():
-        if key in ["regest_id", "created_at", "creator_id"]:
-            logger.warning(
-                f"Attempted to change immutable/system-managed field '{key}' for ontology {mongo_id}. Ignoring."
-            )
-            continue
-        update_doc["$set"][key] = value
 
+    for key, value in updates.items():
+        if key == "annotations":
+            if value is None:
+                update_doc["$set"][key] = []
+            elif isinstance(value, list):
+                valid_links: list[dict[str, Any]] = []
+                for item in value:
+                    if isinstance(item, dict):
+                        valid_links.append(AnnotationLink(**item).model_dump())
+                    elif isinstance(item, AnnotationLink):
+                        valid_links.append(item.model_dump())
+                    else:
+                        logger.warning(
+                            f"Invalid annotation link format in updates for ontology with regest_id: {regest_id} and version: {version}. Skipping item: {item}"
+                        )
+                update_doc["$set"][key] = valid_links
+            else:
+                logger.warning(
+                    f"Annotations field in updates must be a list for ontology with regest_id: {regest_id} and version: {version}. Skipping update for this field."
+                )
+                continue
+        else:
+            # abox, tbox, explanation, ontology_name, etc.
+            update_doc["$set"][key] = value
     if not update_doc["$set"]:
         logger.warning(
-            f"No valid fields to update provided for ontology with mongo_id: {mongo_id}"
+            f"No valid fields to update after processing for ontology with regest_id: {regest_id} and version: {version}"
         )
         return False
-
+    
     try:
-        result = await collection.update_one({"_id": object_id}, update_doc)
-        if result.matched_count == 0:
-            logger.warning(f"Ontology with _id '{mongo_id}' not found for update.")
+        result = await collection.update_one(
+            {"_id": object_id},
+            update_doc
+        )
+        if result.modified_count == 0:
+            logger.info(
+                f"Ontology with _id '{object_id}' not found for update "
+                f"(regest_id: {regest_id}, version: {version})."
+            )
             return False
         if result.modified_count > 0:
-            logger.info(f"Ontology entry '{mongo_id}' updated successfully.")
+            logger.info(
+                f"Ontology entry with regest_id: {regest_id} and version: {version} updated successfully."
+            )
             return True
         else:
             logger.info(
-                f"Ontology entry '{mongo_id}' found but no changes applied (modified_count=0)."
+                f"Ontology entry with regest_id: {regest_id} and version: {version} update resulted in no changes."
             )
             return False
     except Exception as e:
         logger.error(
-            f"Error updating ontology entry '{mongo_id}': {e}", exc_info=True
+            f"Error updating ontology entry with regest_id: {regest_id} and version: {version}: {e}",
+            exc_info=True,
         )
         return False
-
 
 async def delete_ontology(mongo_id: str) -> bool:
     """
@@ -350,7 +504,7 @@ async def delete_ontology(mongo_id: str) -> bool:
         return False
 
 
-async def get_all_ontologized_regest_ids() -> List[str]:
+async def get_all_ontologized_regest_ids() -> list[str]:
     """
     Retrieves all regest_ids from every entry in the ontologies collection as a list of strings.
 
@@ -382,7 +536,7 @@ async def get_all_ontologized_regest_ids() -> List[str]:
         return []
 
 
-async def get_mongo_ids_by_regest_id_raw(regest_id: str) -> List[str]:
+async def get_mongo_ids_by_regest_id_raw(regest_id: str) -> list[str]:
     """
     Retrieves MongoDB ObjectIds for all ontology entries linked to a specific raw Regest ID,
     without attempting Pydantic model validation. This is useful for deleting malformed entries.
