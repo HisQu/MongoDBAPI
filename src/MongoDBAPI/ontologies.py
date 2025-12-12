@@ -11,13 +11,13 @@ project_root = os.path.abspath(os.path.join(script_dir, ".."))
 sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
-from . import flask_mongo
 from . import RG_raw as rg_raw
 
 logger = logging.getLogger(__name__)
 
 ONTOLOGY_DB_NAME = os.getenv("MONGO_DB", "UserData")
 ONTOLOGY_COLLECTION_NAME = os.getenv("ONTOLOGIES_COLLECTION", "ontologies")
+USERS_COLLECTION_NAME = os.getenv("USERS_COLLECTION", "users")
 
 
 class OntologyDataPayload(BaseModel):
@@ -57,7 +57,7 @@ class OntologyCreate(BaseModel):
     tbox: Union[dict[str, Any], str] = Field(..., description="Actual OWL TBox content")
     creator_id: str = Field(
         ...,
-        description="MongoDB ObjectId of the user who created this ontology snippet (links to `flask_mongo`'s `_id`)",
+        description="MongoDB ObjectId of the user who created this ontology snippet",
     )
     version: str = Field(
         ..., 
@@ -113,14 +113,19 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
             )
         logger.info(f"Regest ID '{ontology_data.regest_id}' validated successfully.")
 
-        creator_exists = await flask_mongo.get_user_by_id(ontology_data.creator_id)
-        if not creator_exists:
+        users_collection = await get_collection(ONTOLOGY_DB_NAME, USERS_COLLECTION_NAME)
+        if users_collection is None:
+            logger.error(
+                f"Failed to get collection '{USERS_COLLECTION_NAME}' for creator validation."
+            )
+            return None
+            
+        creator_user = await users_collection.find_one({"_id": ObjectId(ontology_data.creator_id)})
+        if not creator_user:
             raise ValueError(
-                f"Referenced Creator with ID '{ontology_data.creator_id}' does not exist in 'flask_mongo' collection."
+                f"Referenced Creator with ID '{ontology_data.creator_id}' does not exist in 'users' collection."
             )
         logger.info(f"Creator ID '{ontology_data.creator_id}' validated successfully.")
-
-        
 
         ontology_doc = ontology_data.model_dump(by_alias=True, exclude_none=True)
         ontology_doc["created_at"] = datetime.now(timezone.utc)
@@ -139,8 +144,9 @@ async def add_ontology(ontology_data: OntologyCreate) -> Optional[str]:
         result = await collection.insert_one(ontology_doc)
         if result.inserted_id:
             logger.info(f"Ontology created with ID: {result.inserted_id}")
-            await flask_mongo.add_created_ontology_link(
-                ontology_data.creator_id, str(result.inserted_id)
+            await users_collection.update_one(
+                {"_id": ObjectId(ontology_data.creator_id)},
+                {"$addToSet": {"created_ontologies": str(result.inserted_id)}}
             )
             return str(result.inserted_id)
         else:
@@ -442,12 +448,7 @@ async def update_ontology(regest_id: str,
             {"_id": object_id},
             update_doc
         )
-        if result.modified_count == 0:
-            logger.info(
-                f"Ontology with _id '{object_id}' not found for update "
-                f"(regest_id: {regest_id}, version: {version})."
-            )
-            return False
+
         if result.modified_count > 0:
             logger.info(
                 f"Ontology entry with regest_id: {regest_id} and version: {version} updated successfully."
@@ -457,7 +458,7 @@ async def update_ontology(regest_id: str,
             logger.info(
                 f"Ontology entry with regest_id: {regest_id} and version: {version} update resulted in no changes."
             )
-            return False
+            return True # still true as the operation was successful
     except Exception as e:
         logger.error(
             f"Error updating ontology entry with regest_id: {regest_id} and version: {version}: {e}",
