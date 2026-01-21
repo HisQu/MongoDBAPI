@@ -343,7 +343,7 @@ async def update_ontology(regest_id: str,
         )
         return False
 
-    immutable_fields=["regest_id", "version", "created_at", "creator_id"]
+    immutable_fields=["regest_id", "created_at", "creator_id"]
     for field in immutable_fields:
         if field in updates:
             logger.warning(
