@@ -541,6 +541,47 @@ async def delete_annotated_regest(
         )
         return False
 
+async def delete_annotated_regest_by_mongo_id(mongo_id: str) -> bool:
+    """
+    Deletes an annotated Regest entry by its MongoDB ObjectId (_id).
+
+    Args:
+        mongo_id (str): The MongoDB ObjectId (as a string) of the entry.
+
+    Returns:
+        bool: True if the entry was deleted successfully, False otherwise.
+    """
+    if not mongo_id or not ObjectId.is_valid(mongo_id):
+        logger.error(f"Invalid or empty ObjectId provided for deletion: {mongo_id}")
+        return False
+
+    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for deletion by mongo_id."
+        )
+        return False
+
+    try:
+        object_id = ObjectId(mongo_id)
+        result = await collection.delete_one({"_id": object_id})
+        if result.deleted_count > 0:
+            logger.info(
+                f"Annotated Regest entry with mongo_id='{mongo_id}' deleted successfully."
+            )
+            return True
+        else:
+            logger.warning(
+                f"Annotated Regest entry with mongo_id='{mongo_id}' not found for deletion."
+            )
+            return False
+    except Exception as e:
+        logger.error(
+            f"Error deleting Annotated Regest entry by mongo_id='{mongo_id}': {e}",
+            exc_info=True,
+        )
+        return False
+
 
 if __name__ == "__main__":
     import asyncio
