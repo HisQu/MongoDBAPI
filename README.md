@@ -108,7 +108,49 @@ asyncio.run(main())
 **Important Notes:**
 - All modules follow a consistent async CRUD pattern
 - Cross-collection validation ensures data integrity
-- Environment variables control database connections and collection names
+- Environment variables control database connections and default collection names
+
+### Runtime-scoped annotation and ontology collections
+
+The default annotation and ontology APIs remain valid and continue to use the
+collection names configured when the modules are imported:
+
+```python
+await add_annotated_regest(annotation)
+await add_ontology(ontology)
+```
+
+Applications that need runtime-selected storage, for example one physical
+collection per branch, can use `MongoDBAPI.collection_scopes` without mutating
+environment variables or module globals. Scoped collections are physically
+separate MongoDB collections named `{base_collection}__{branch_slug}`.
+
+```python
+from MongoDBAPI import collection_scopes
+
+scope = collection_scopes.build_annotation_ontology_scope(
+    branch_slug="development_test",
+    annotation_base_collection="annotations",
+    ontology_base_collection="ontologies",
+)
+repo = collection_scopes.create_annotation_ontology_repository(scope)
+
+await repo.ensure_indexes()
+
+annotation_id = await repo.annotations.add_annotated_regest(annotation)
+annotation = await repo.annotations.get_by_regest_id_and_version("REG001", "1.0")
+annotations = await repo.annotations.get_by_regest_id("REG001")
+await repo.annotations.update("REG001", "1.0", {"competency_questions": []})
+await repo.annotations.delete_by_mongo_id(annotation_id)
+
+ontology_id = await repo.ontologies.add_ontology(ontology)
+ontology = await repo.ontologies.get_by_regest_id_and_version("REG001", "1.0")
+ontologies = await repo.ontologies.get_by_regest_id("REG001")
+await repo.ontologies.delete(ontology_id)
+```
+
+Branch slugs must start with a lowercase letter or number and may contain only
+lowercase letters, numbers, hyphens, and underscores.
 
 ## Installing Instructions
 

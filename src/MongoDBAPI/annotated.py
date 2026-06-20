@@ -66,21 +66,36 @@ class AnnotatedRegestInDB(AnnotatedRegestCreate):
     )
 
 
-async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Optional[str]:
+async def add_annotated_regest(
+    annotation_data: AnnotatedRegestCreate,
+    *,
+    collection_name: Optional[str] = None,
+    ontology_collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
+) -> Optional[str]:
     """
     Adds a new annotated Regest entry to the database.
     Includes cross-collection validation for linked IDs if they are provided.
 
     Args:
         annotation_data (AnnotatedRegestCreate): Pydantic model containing annotated Regest details.
+        collection_name (Optional[str]): Annotation collection override. Defaults to
+            the env-configured annotation collection.
+        ontology_collection_name (Optional[str]): Ontology collection used when
+            validating ontology links. Defaults to the env-configured ontology
+            collection.
+        db_name (Optional[str]): Database name override. Defaults to the
+            env-configured annotation database.
 
     Returns:
         Optional[str]: The MongoDB ObjectId (as a string) of the created entry, or None on failure.
     """
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for annotation creation."
+            f"Failed to get collection '{resolved_collection_name}' for annotation creation."
         )
         return None
 
@@ -103,7 +118,6 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
                 f"An annotation for Regest ID '{annotation_data.regest_id}' with version '{annotation_data.version}' already exists."
             )
 
-
         if annotation_data.ontology:
             if not annotation_data.ontology.ontology_collection_id:
                 raise ValueError(
@@ -116,11 +130,13 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
                 )
 
             ontology_exists = await ontologies.get_ontology_by_mongo_id(
-                annotation_data.ontology.ontology_collection_id
+                annotation_data.ontology.ontology_collection_id,
+                collection_name=ontology_collection_name,
+                db_name=resolved_db_name if db_name is not None else None,
             )
             if not ontology_exists:
                 raise ValueError(
-                    f"Referenced Ontology with ID '{annotation_data.ontology.ontology_collection_id}' does not exist in 'ontologies' collection."
+                    f"Referenced Ontology with ID '{annotation_data.ontology.ontology_collection_id}' does not exist in the configured ontology collection."
                 )
 
         if annotation_data.annotator_id:
@@ -142,9 +158,7 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
 
         result = await collection.insert_one(annotation_doc)
         if result.inserted_id:
-            logger.info(
-                f"Annotated Regest entry created with ID: {result.inserted_id}"
-            )
+            logger.info(f"Annotated Regest entry created with ID: {result.inserted_id}")
             if annotation_data.annotator_id:
                 await flask_mongo.add_created_annotation_link(
                     annotation_data.annotator_id, str(result.inserted_id)
@@ -160,8 +174,12 @@ async def add_annotated_regest(annotation_data: AnnotatedRegestCreate) -> Option
         logger.error(f"Error creating Annotated Regest entry: {e}", exc_info=True)
         return None
 
+
 async def get_annotated_regest_by_mongo_id(
     mongo_id: str,
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
 ) -> Optional[AnnotatedRegestInDB]:
     """
     Retrieves an annotated Regest entry by its MongoDB ObjectId (_id).
@@ -176,10 +194,12 @@ async def get_annotated_regest_by_mongo_id(
         logger.warning("Attempted to get annotated Regest with empty mongo_id.")
         return None
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval."
+            f"Failed to get collection '{resolved_collection_name}' for retrieval."
         )
         return None
 
@@ -206,8 +226,12 @@ async def get_annotated_regest_by_mongo_id(
         )
         return None
 
+
 async def get_annotated_regests_by_regest_id(
     regest_id: str,
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
 ) -> list[AnnotatedRegestInDB]:
     """
     Retrieves all annotated Regest entries linked to a specific raw Regest ID.
@@ -222,10 +246,12 @@ async def get_annotated_regests_by_regest_id(
         logger.warning("Attempted to get annotated Regests with empty regest_id.")
         return []
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
+            f"Failed to get collection '{resolved_collection_name}' for retrieval by regest_id."
         )
         return []
 
@@ -246,10 +272,14 @@ async def get_annotated_regests_by_regest_id(
             exc_info=True,
         )
         return []
-    
+
+
 async def get_annotated_regest_by_id_and_version(
     regest_id: str,
     version: str,
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
 ) -> Optional[AnnotatedRegestInDB]:
     """
     Retrieves a single annotated Regest entry by regest_id and version.
@@ -267,10 +297,12 @@ async def get_annotated_regest_by_id_and_version(
         )
         return None
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id and version."
+            f"Failed to get collection '{resolved_collection_name}' for retrieval by regest_id and version."
         )
         return None
 
@@ -293,17 +325,24 @@ async def get_annotated_regest_by_id_and_version(
         )
         return None
 
-async def get_all_annotated_regest_ids() -> list[str]:
+
+async def get_all_annotated_regest_ids(
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
+) -> list[str]:
     """
     Retrieves all regest_ids from every entry in the annotated collection as a list of strings.
 
     Returns:
         list[str]: A list of regest_id strings.
     """
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for retrieval by regest_id."
+            f"Failed to get collection '{resolved_collection_name}' for retrieval by regest_id."
         )
         return []
     try:
@@ -312,16 +351,26 @@ async def get_all_annotated_regest_ids() -> list[str]:
         async for doc in cursor:
             if "regest_id" in doc:
                 regest_ids.append(doc["regest_id"])
-        logger.info(f"Successfully retrieved {len(regest_ids)} regest_ids from collection.")
+        logger.info(
+            f"Successfully retrieved {len(regest_ids)} regest_ids from collection."
+        )
         return regest_ids
     except Exception as e:
-        logger.error(f"Error in retrieving RegstIDs for all entries from {ANNOTATED_COLLECTION_NAME} collection: {e}", exc_info=True)
+        logger.error(
+            f"Error in retrieving RegstIDs for all entries from {resolved_collection_name} collection: {e}",
+            exc_info=True,
+        )
         raise
+
 
 async def update_annotated_regest(
     regest_id: str,
     version: str,
     updates: dict[str, Any],
+    *,
+    collection_name: Optional[str] = None,
+    ontology_collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
 ) -> bool:
     """
     Updates an existing annotated Regest entry identified by (regest_id, version).
@@ -363,15 +412,22 @@ async def update_annotated_regest(
         )
         return False
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for update."
+            f"Failed to get collection '{resolved_collection_name}' for update."
         )
         return False
 
     # fetch existing entry and merge updates for validation
-    existing_annotated_regest = await get_annotated_regest_by_id_and_version(regest_id, version)
+    existing_annotated_regest = await get_annotated_regest_by_id_and_version(
+        regest_id,
+        version,
+        collection_name=resolved_collection_name,
+        db_name=resolved_db_name,
+    )
     if not existing_annotated_regest:
         logger.warning(
             f"Annotated Regest with regest_id='{regest_id}', version='{version}' "
@@ -421,6 +477,19 @@ async def update_annotated_regest(
                     f"{ontology_link_obj.ontology_collection_id}"
                 )
 
+            if ontology_collection_name is not None:
+                ontology_exists = await ontologies.get_ontology_by_mongo_id(
+                    ontology_link_obj.ontology_collection_id,
+                    collection_name=ontology_collection_name,
+                    db_name=resolved_db_name if db_name is not None else None,
+                )
+                if not ontology_exists:
+                    raise ValueError(
+                        "Referenced Ontology with ID "
+                        f"'{ontology_link_obj.ontology_collection_id}' does not exist "
+                        "in the configured ontology collection."
+                    )
+
             validation_data["ontology"] = ontology_link_obj.model_dump()
 
         if (
@@ -457,7 +526,7 @@ async def update_annotated_regest(
         ):
             update_doc["$set"][key] = value
         else:
-            # annotator_id, competency_questions, etc. 
+            # annotator_id, competency_questions, etc.
             update_doc["$set"][key] = value
 
     if not update_doc["$set"]:
@@ -495,9 +564,13 @@ async def update_annotated_regest(
         )
         return False
 
+
 async def delete_annotated_regest(
     regest_id: str,
     version: str,
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
 ) -> bool:
     """
     Deletes an annotated Regest entry identified by (regest_id, version).
@@ -515,15 +588,19 @@ async def delete_annotated_regest(
         )
         return False
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for deletion."
+            f"Failed to get collection '{resolved_collection_name}' for deletion."
         )
         return False
 
     try:
-        result = await collection.delete_one({"regest_id": regest_id, "version": version})
+        result = await collection.delete_one(
+            {"regest_id": regest_id, "version": version}
+        )
         if result.deleted_count > 0:
             logger.info(
                 f"Annotated Regest entry for regest_id='{regest_id}', version='{version}' deleted successfully."
@@ -541,7 +618,13 @@ async def delete_annotated_regest(
         )
         return False
 
-async def delete_annotated_regest_by_mongo_id(mongo_id: str) -> bool:
+
+async def delete_annotated_regest_by_mongo_id(
+    mongo_id: str,
+    *,
+    collection_name: Optional[str] = None,
+    db_name: Optional[str] = None,
+) -> bool:
     """
     Deletes an annotated Regest entry by its MongoDB ObjectId (_id).
 
@@ -555,10 +638,12 @@ async def delete_annotated_regest_by_mongo_id(mongo_id: str) -> bool:
         logger.error(f"Invalid or empty ObjectId provided for deletion: {mongo_id}")
         return False
 
-    collection = await get_collection(ANNOTATED_DB_NAME, ANNOTATED_COLLECTION_NAME)
+    resolved_db_name = db_name or ANNOTATED_DB_NAME
+    resolved_collection_name = collection_name or ANNOTATED_COLLECTION_NAME
+    collection = await get_collection(resolved_db_name, resolved_collection_name)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ANNOTATED_COLLECTION_NAME}' for deletion by mongo_id."
+            f"Failed to get collection '{resolved_collection_name}' for deletion by mongo_id."
         )
         return False
 
@@ -590,7 +675,9 @@ if __name__ == "__main__":
 
         test_regest_id_for_update = "10300643"
         test_version_for_update = "1.0"
-        regest = await get_annotated_regest_by_id_and_version(test_regest_id_for_update, test_version_for_update)
+        regest = await get_annotated_regest_by_id_and_version(
+            test_regest_id_for_update, test_version_for_update
+        )
         logger.info(regest)
 
         res = await get_all_annotated_regest_ids()
