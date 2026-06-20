@@ -14,6 +14,7 @@ A comprehensive backend toolkit for managing users, semantic annotations, and on
   * [User Management](#user-management)
   * [Additional Features](#additional-features)
 - [Usage](#usage)
+  * [Runtime-scoped annotation and ontology collections](#runtime-scoped-annotation-and-ontology-collections)
 - [Installing Instructions](#installing-instructions)
   * [Prerequisites](#prerequisites)
   * [Step by Step](#step-by-step)
