@@ -24,7 +24,9 @@ JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
 REFRESH_TOKEN_EXPIRES = timedelta(days=30)
 USER_DB_NAME = os.getenv("MONGO_DB", "UserData")
-USER_COLLECTION_NAME = os.getenv("USER_COLLECTION", "flask_mongo")
+USER_COLLECTION_NAME = os.getenv("USERS_COLLECTION") or os.getenv(
+    "USER_COLLECTION", "users"
+)
 
 
 class ChatMessage(BaseModel):

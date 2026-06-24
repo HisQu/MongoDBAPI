@@ -150,7 +150,9 @@ async def add_annotated_regest(
             )
             if not annotator_exists:
                 raise ValueError(
-                    f"Referenced Annotator with ID '{annotation_data.annotator_id}' does not exist in 'flask_mongo' collection."
+                    "Referenced Annotator with ID "
+                    f"'{annotation_data.annotator_id}' does not exist in "
+                    f"'{flask_mongo.USER_COLLECTION_NAME}' collection."
                 )
 
         annotation_doc = annotation_data.model_dump(by_alias=True, exclude_none=True)
