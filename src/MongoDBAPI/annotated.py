@@ -52,6 +52,8 @@ class AnnotatedRegestCreate(BaseModel):
     ontology: Optional[OntologyLink] = None
     annotator_id: Optional[str] = None
     competency_questions: Optional[list[str]] = Field(default_factory=list)
+    type: Optional[str] = None
+    value: Optional[str] = None
 
 
 class AnnotatedRegestInDB(AnnotatedRegestCreate):

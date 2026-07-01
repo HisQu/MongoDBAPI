@@ -67,6 +67,8 @@ class OntologyCreate(BaseModel):
         default_factory=list,
         description="List of linked annotations associated with this ontology entry",
     )
+    type: Optional[str] = None
+    value: Optional[str] = None
 
 
 class OntologyInDB(OntologyCreate):
