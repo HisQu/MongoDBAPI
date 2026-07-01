@@ -13,6 +13,7 @@ from .database_connector import get_collection
 from .database_connector import close_mongo_client
 from . import RG_raw as rg_raw
 from . import flask_mongo
+from .provenance import GenerationDependency
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ class OntologyCreate(BaseModel):
         default_factory=list,
         description="List of linked annotations associated with this ontology entry",
     )
+    dependency: Optional[GenerationDependency] = None
     type: Optional[str] = None
     value: Optional[str] = None
 
@@ -468,7 +470,6 @@ async def update_ontology(
         validation_data = {
             k: v for k, v in merged_data.items() if k in OntologyCreate.model_fields
         }
-        OntologyCreate(**validation_data)
 
         # cast annotations in annotationlinks if present
         if (
@@ -496,6 +497,25 @@ async def update_ontology(
                     "Annotations field must be a list of AnnotationLink or dicts."
                 )
 
+        if (
+            "dependency" in validation_data
+            and validation_data["dependency"] is not None
+        ):
+            dependency_obj: GenerationDependency
+            if isinstance(validation_data["dependency"], dict):
+                dependency_obj = GenerationDependency(**validation_data["dependency"])
+            elif isinstance(validation_data["dependency"], GenerationDependency):
+                dependency_obj = validation_data["dependency"]
+            else:
+                raise ValueError(
+                    "Invalid format for 'dependency' field: Must be a dictionary or GenerationDependency instance."
+                )
+            validation_data["dependency"] = dependency_obj.model_dump(
+                exclude_none=True
+            )
+
+        OntologyCreate(**validation_data)
+
     except Exception as e:
         logger.error(f"Validation error for ontology update: {e}")
         raise
@@ -519,6 +539,20 @@ async def update_ontology(
             else:
                 logger.warning(
                     f"Annotations field in updates must be a list for ontology with regest_id: {regest_id} and version: {version}. Skipping update for this field."
+                )
+                continue
+        elif key == "dependency":
+            if value is None:
+                update_doc["$set"][key] = None
+            elif isinstance(value, dict):
+                update_doc["$set"][key] = GenerationDependency(**value).model_dump(
+                    exclude_none=True
+                )
+            elif isinstance(value, GenerationDependency):
+                update_doc["$set"][key] = value.model_dump(exclude_none=True)
+            else:
+                logger.warning(
+                    f"Dependency field in updates must be a dict or GenerationDependency for ontology with regest_id: {regest_id} and version: {version}. Skipping update for this field."
                 )
                 continue
         else:

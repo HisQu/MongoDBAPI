@@ -17,6 +17,7 @@ from .database_connector import get_collection, close_mongo_client
 from . import RG_raw as rg_raw
 from . import ontologies
 from . import flask_mongo
+from .provenance import GenerationDependency
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class AnnotatedRegestCreate(BaseModel):
         description="List of annotated entities in the sub-entries",
     )
     ontology: Optional[OntologyLink] = None
+    dependency: Optional[GenerationDependency] = None
     annotator_id: Optional[str] = None
     competency_questions: Optional[list[str]] = Field(default_factory=list)
     type: Optional[str] = None
@@ -497,6 +499,23 @@ async def update_annotated_regest(
             validation_data["ontology"] = ontology_link_obj.model_dump()
 
         if (
+            "dependency" in validation_data
+            and validation_data["dependency"] is not None
+        ):
+            dependency_obj: GenerationDependency
+            if isinstance(validation_data["dependency"], dict):
+                dependency_obj = GenerationDependency(**validation_data["dependency"])
+            elif isinstance(validation_data["dependency"], GenerationDependency):
+                dependency_obj = validation_data["dependency"]
+            else:
+                raise ValueError(
+                    "Invalid format for 'dependency' field: Must be a dictionary or GenerationDependency instance."
+                )
+            validation_data["dependency"] = dependency_obj.model_dump(
+                exclude_none=True
+            )
+
+        if (
             "annotator_id" in validation_data
             and validation_data["annotator_id"] is not None
         ):
@@ -522,6 +541,21 @@ async def update_annotated_regest(
             else:
                 logger.warning(
                     f"Attempted to update 'ontology' with invalid type for annotated Regest "
+                    f"regest_id='{regest_id}', version='{version}'. Ignoring."
+                )
+                continue
+        elif key == "dependency":
+            if value is None:
+                update_doc["$set"][key] = None
+            elif isinstance(value, dict):
+                update_doc["$set"][key] = GenerationDependency(**value).model_dump(
+                    exclude_none=True
+                )
+            elif isinstance(value, GenerationDependency):
+                update_doc["$set"][key] = value.model_dump(exclude_none=True)
+            else:
+                logger.warning(
+                    f"Attempted to update 'dependency' with invalid type for annotated Regest "
                     f"regest_id='{regest_id}', version='{version}'. Ignoring."
                 )
                 continue

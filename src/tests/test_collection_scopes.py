@@ -166,6 +166,135 @@ def ontology(regest_id="REG001", version="1.0", annotation_id=None):
 
 
 @pytest.mark.asyncio
+async def test_annotation_dependency_create_update_and_read(fake_mongo):
+    annotation_id = await annotated.add_annotated_regest(
+        AnnotatedRegestCreate(
+            regest_id="REG_DEP_ANN",
+            version="1.0",
+            header_entities=[],
+            subentry_entities=[],
+            dependency={"ner_commit": "997f355358ea2d4741018621e881139612d9627a"},
+            annotator_id=None,
+            competency_questions=[],
+        )
+    )
+
+    fetched_by_id = await annotated.get_annotated_regest_by_mongo_id(annotation_id)
+    fetched_by_version = await annotated.get_annotated_regest_by_id_and_version(
+        "REG_DEP_ANN", "1.0"
+    )
+    fetched_by_regest = await annotated.get_annotated_regests_by_regest_id(
+        "REG_DEP_ANN"
+    )
+
+    assert fetched_by_id.dependency.ner_commit == (
+        "997f355358ea2d4741018621e881139612d9627a"
+    )
+    assert fetched_by_id.dependency.opa_commit is None
+    assert fetched_by_version.dependency.ner_commit == (
+        "997f355358ea2d4741018621e881139612d9627a"
+    )
+    assert fetched_by_regest[0].dependency.ner_commit == (
+        "997f355358ea2d4741018621e881139612d9627a"
+    )
+
+    updated = await annotated.update_annotated_regest(
+        "REG_DEP_ANN",
+        "1.0",
+        {"dependency": {"opa_commit": "15b99c22fdf577424960729a5c32cc461a345a65"}},
+    )
+    fetched_after_update = await annotated.get_annotated_regest_by_id_and_version(
+        "REG_DEP_ANN", "1.0"
+    )
+
+    assert updated is True
+    assert fetched_after_update.dependency.ner_commit is None
+    assert fetched_after_update.dependency.opa_commit == (
+        "15b99c22fdf577424960729a5c32cc461a345a65"
+    )
+
+
+@pytest.mark.asyncio
+async def test_ontology_dependency_create_update_and_read(fake_mongo):
+    ontology_id = await ontologies.add_ontology(
+        OntologyCreate(
+            regest_id="REG_DEP_ONT",
+            ontology_name="Ontology",
+            explanation="Explanation",
+            abox={},
+            tbox={},
+            creator_id=str(ObjectId()),
+            version="1.0",
+            annotations=[],
+            dependency={
+                "ner_commit": "997f355358ea2d4741018621e881139612d9627a",
+                "opa_commit": "15b99c22fdf577424960729a5c32cc461a345a65",
+            },
+        )
+    )
+
+    fetched_by_id = await ontologies.get_ontology_by_mongo_id(ontology_id)
+    fetched_by_version = await ontologies.get_ontology_by_id_and_version(
+        "REG_DEP_ONT", "1.0"
+    )
+    fetched_by_regest = await ontologies.get_ontology_by_regest_id("REG_DEP_ONT")
+
+    assert fetched_by_id.dependency.ner_commit == (
+        "997f355358ea2d4741018621e881139612d9627a"
+    )
+    assert fetched_by_id.dependency.opa_commit == (
+        "15b99c22fdf577424960729a5c32cc461a345a65"
+    )
+    assert fetched_by_version.dependency.ner_commit == (
+        "997f355358ea2d4741018621e881139612d9627a"
+    )
+    assert fetched_by_regest[0].dependency.opa_commit == (
+        "15b99c22fdf577424960729a5c32cc461a345a65"
+    )
+
+    updated = await ontologies.update_ontology(
+        "REG_DEP_ONT",
+        "1.0",
+        {"dependency": {"ner_commit": "updated-ner-commit"}},
+    )
+    fetched_after_update = await ontologies.get_ontology_by_id_and_version(
+        "REG_DEP_ONT", "1.0"
+    )
+
+    assert updated is True
+    assert fetched_after_update.dependency.ner_commit == "updated-ner-commit"
+    assert fetched_after_update.dependency.opa_commit is None
+
+
+@pytest.mark.asyncio
+async def test_reads_documents_without_dependency(fake_mongo):
+    annotation_id = await annotated.add_annotated_regest(
+        annotation(regest_id="REG_NO_DEP_ANN", version="1.0")
+    )
+    ontology_id = await ontologies.add_ontology(
+        ontology(regest_id="REG_NO_DEP_ONT", version="1.0")
+    )
+
+    fetched_annotation_by_id = await annotated.get_annotated_regest_by_mongo_id(
+        annotation_id
+    )
+    fetched_annotation_by_version = (
+        await annotated.get_annotated_regest_by_id_and_version(
+            "REG_NO_DEP_ANN", "1.0"
+        )
+    )
+    fetched_ontology_by_id = await ontologies.get_ontology_by_mongo_id(ontology_id)
+    fetched_ontology_by_version = await ontologies.get_ontology_by_id_and_version(
+        "REG_NO_DEP_ONT", "1.0"
+    )
+
+    assert fetched_annotation_by_id.dependency is None
+    assert fetched_annotation_by_version.dependency is None
+    assert fetched_ontology_by_id.dependency is None
+    assert fetched_ontology_by_version.dependency is None
+
+
+@pytest.mark.asyncio
 async def test_default_functions_use_default_collection_names(fake_mongo, monkeypatch):
     collections, _ = fake_mongo
     monkeypatch.setattr(annotated, "ANNOTATED_COLLECTION_NAME", "legacy_annotations")
