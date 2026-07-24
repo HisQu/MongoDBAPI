@@ -14,6 +14,7 @@ A comprehensive backend toolkit for managing users, semantic annotations, and on
   * [User Management](#user-management)
   * [Additional Features](#additional-features)
 - [Usage](#usage)
+  * [Generation provenance](#generation-provenance)
   * [Runtime-scoped annotation and ontology collections](#runtime-scoped-annotation-and-ontology-collections)
 - [Installing Instructions](#installing-instructions)
   * [Prerequisites](#prerequisites)
@@ -110,6 +111,27 @@ asyncio.run(main())
 - All modules follow a consistent async CRUD pattern
 - Cross-collection validation ensures data integrity
 - Environment variables control database connections and default collection names
+
+### Generation provenance
+
+`AnnotatedRegestCreate` and `OntologyCreate` accept an optional `dependency`
+value. `GenerationDependency` preserves the exact source revisions used by
+generation pipelines:
+
+```python
+annotation = AnnotatedRegestCreate(
+    version="1.0",
+    regest_id="REG001",
+    dependency={
+        "ner_commit": "<full-commit>",
+        "gta_commit": "<full-commit>",
+    },
+)
+```
+
+The supported fields are `ner_commit`, `opa_commit`, `gta_commit`, and
+`haiu_commit`. Missing fields remain `None`, which keeps existing database
+documents compatible.
 
 ### Runtime-scoped annotation and ontology collections
 

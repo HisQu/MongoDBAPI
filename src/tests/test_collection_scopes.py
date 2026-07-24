@@ -173,7 +173,10 @@ async def test_annotation_dependency_create_update_and_read(fake_mongo):
             version="1.0",
             header_entities=[],
             subentry_entities=[],
-            dependency={"ner_commit": "997f355358ea2d4741018621e881139612d9627a"},
+            dependency={
+                "ner_commit": "997f355358ea2d4741018621e881139612d9627a",
+                "gta_commit": "5f66ad4d153581e10b969f4c5f421c3a4bc675ce",
+            },
             annotator_id=None,
             competency_questions=[],
         )
@@ -191,6 +194,9 @@ async def test_annotation_dependency_create_update_and_read(fake_mongo):
         "997f355358ea2d4741018621e881139612d9627a"
     )
     assert fetched_by_id.dependency.opa_commit is None
+    assert fetched_by_id.dependency.gta_commit == (
+        "5f66ad4d153581e10b969f4c5f421c3a4bc675ce"
+    )
     assert fetched_by_version.dependency.ner_commit == (
         "997f355358ea2d4741018621e881139612d9627a"
     )
@@ -229,6 +235,8 @@ async def test_ontology_dependency_create_update_and_read(fake_mongo):
             dependency={
                 "ner_commit": "997f355358ea2d4741018621e881139612d9627a",
                 "opa_commit": "15b99c22fdf577424960729a5c32cc461a345a65",
+                "gta_commit": "5f66ad4d153581e10b969f4c5f421c3a4bc675ce",
+                "haiu_commit": "5d26a54048833c5c3c75023ad9178d6b751d573d",
             },
         )
     )
@@ -244,6 +252,12 @@ async def test_ontology_dependency_create_update_and_read(fake_mongo):
     )
     assert fetched_by_id.dependency.opa_commit == (
         "15b99c22fdf577424960729a5c32cc461a345a65"
+    )
+    assert fetched_by_id.dependency.gta_commit == (
+        "5f66ad4d153581e10b969f4c5f421c3a4bc675ce"
+    )
+    assert fetched_by_id.dependency.haiu_commit == (
+        "5d26a54048833c5c3c75023ad9178d6b751d573d"
     )
     assert fetched_by_version.dependency.ner_commit == (
         "997f355358ea2d4741018621e881139612d9627a"
@@ -279,9 +293,7 @@ async def test_reads_documents_without_dependency(fake_mongo):
         annotation_id
     )
     fetched_annotation_by_version = (
-        await annotated.get_annotated_regest_by_id_and_version(
-            "REG_NO_DEP_ANN", "1.0"
-        )
+        await annotated.get_annotated_regest_by_id_and_version("REG_NO_DEP_ANN", "1.0")
     )
     fetched_ontology_by_id = await ontologies.get_ontology_by_mongo_id(ontology_id)
     fetched_ontology_by_version = await ontologies.get_ontology_by_id_and_version(
