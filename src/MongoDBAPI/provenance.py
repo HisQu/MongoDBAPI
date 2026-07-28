@@ -8,3 +8,5 @@ class GenerationDependency(BaseModel):
 
     ner_commit: Optional[str] = None
     opa_commit: Optional[str] = None
+    gta_commit: Optional[str] = None
+    haiu_commit: Optional[str] = None
