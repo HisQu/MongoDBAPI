@@ -42,20 +42,25 @@ class AnnotatedRegestCreate(BaseModel):
     regest_id: str = Field(
         ..., description="Links to the 'id' field in the `RG_raw` collection"
     )
-    header_entities: list[dict[str, Any]] = Field(
-        default_factory=list,
-        description="List of annotated entities in the header",
-    )
-    subentry_entities: list[dict[str, Any]] = Field(
-        default_factory=list,
-        description="List of annotated entities in the sub-entries",
-    )
+    header_entities: list[AnnotationEntity] = Field(default_factory=list)
+    subentry_entities: list[SubentryAnnotationEntity] = Field(default_factory=list)
     ontology: Optional[OntologyLink] = None
     dependency: Optional[GenerationDependency] = None
     annotator_id: Optional[str] = None
     competency_questions: Optional[list[str]] = Field(default_factory=list)
     type: Optional[str] = None
     value: Optional[str] = None
+
+class AnnotationEntity(BaseModel):
+    type: str
+    value: str
+    start: Optional[int] = None
+    end: Optional[int] = None
+    model_config = ConfigDict(extra="allow")
+
+
+class SubentryAnnotationEntity(AnnotationEntity):
+    subentry_index: Optional[int] = None
 
 
 class AnnotatedRegestInDB(AnnotatedRegestCreate):
