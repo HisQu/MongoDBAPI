@@ -32,6 +32,18 @@ class OntologyLink(BaseModel):
         ..., description="MongoDB ObjectId of a document in the 'ontologies' collection"
     )
 
+class AnnotationEntity(BaseModel):
+    type: str
+    value: str
+    start: Optional[int] = None
+    end: Optional[int] = None
+    model_config = ConfigDict(extra="allow")
+
+
+class SubentryAnnotationEntity(AnnotationEntity):
+    subentry_index: Optional[int] = None
+
+
 
 class AnnotatedRegestCreate(BaseModel):
     """Pydantic model for creating a new annotated Regest entry."""
@@ -50,17 +62,6 @@ class AnnotatedRegestCreate(BaseModel):
     competency_questions: Optional[list[str]] = Field(default_factory=list)
     type: Optional[str] = None
     value: Optional[str] = None
-
-class AnnotationEntity(BaseModel):
-    type: str
-    value: str
-    start: Optional[int] = None
-    end: Optional[int] = None
-    model_config = ConfigDict(extra="allow")
-
-
-class SubentryAnnotationEntity(AnnotationEntity):
-    subentry_index: Optional[int] = None
 
 
 class AnnotatedRegestInDB(AnnotatedRegestCreate):
