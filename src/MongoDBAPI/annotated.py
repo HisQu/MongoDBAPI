@@ -44,7 +44,6 @@ class SubentryAnnotationEntity(AnnotationEntity):
     subentry_index: Optional[int] = None
 
 
-
 class AnnotatedRegestCreate(BaseModel):
     """Pydantic model for creating a new annotated Regest entry."""
 
