@@ -138,6 +138,8 @@ async def get_unannotated_regests_paginated(
             "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
         }
 
+async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
+    logger.info("New Fulltext search: {query}")
 
 async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
     """
