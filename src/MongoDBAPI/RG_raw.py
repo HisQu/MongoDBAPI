@@ -150,32 +150,16 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
 
     search_query = query_to_mongodb(query)
 
-    test = await collection.find_one({
-        "$or": [
-            {"header": {"$regex": "Ademarius", "$options": "i"}},
-            {"subentries": {"$regex": "Ademarius", "$options": "i"}}
-        ]
-    })
-    
-    logger.info("Test: %s", test)
-
     pipeline = [
         {
             "$search": {
-                "index": "id",
+                "index": "regest_raw_search",
                 **search_query
             }
         }
     ]
-    
-    logger.info("New Fulltext search: %s", pipeline)
-
     cursor = await collection.aggregate(pipeline)
     results = await cursor.to_list(length=None)
-    
-
-    logger.info("Number of results: %s", len(results))
-    logger.info("Results: %s", results[:5])
     
     if results:
         logger.info("Found fulltext: %s", results)
