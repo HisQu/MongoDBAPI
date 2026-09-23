@@ -141,13 +141,34 @@ async def get_unannotated_regests_paginated(
 
 async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
 
+    collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for Regest Search by fulltext."
+        )
+        return None
+
     search_query = query_to_mongodb(query)
 
-    logger.info("New Fulltext search: %s", search_query)
+    pipeline = [
+        {
+            "$search": {
+                "index": "id",
+                **search_query
+            }
+        }
+    ]
+    
+    logger.info("New Fulltext search: %s", pipeline)
 
-    # convert it to mongoDb compound 
-    # then await response 
-    # send back
+    cursor = await collection.aggregate(pipeline)
+    results = await cursor.to_list(length=None)
+    if results:
+        logger.info("Found fulltext: %s", results)
+    else:
+        logger.info("Something went wrong")
+        
+    return None
 
 async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
     """
