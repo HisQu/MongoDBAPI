@@ -156,6 +156,13 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
                 "index": "regest_raw_search",
                 **search_query
             }
+        }, 
+        {
+            "$project": {
+                "_id": 0,
+                "id": 1,
+                "score": {"$meta": "searchScore"}
+            }
         }
     ]
     cursor = await collection.aggregate(pipeline)
@@ -163,6 +170,7 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
     
     if results:
         logger.info("Found fulltext: %s", results)
+        return results
     else:
         logger.info("Something went wrong")
         
