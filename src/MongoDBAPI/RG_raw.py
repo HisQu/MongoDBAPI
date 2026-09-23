@@ -13,6 +13,7 @@ project_root = os.path.abspath(os.path.join(script_dir, ".."))
 sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
+from.convert import query_to_mongodb
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,14 @@ async def get_unannotated_regests_paginated(
         }
 
 async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
-    logger.info("New Fulltext search: {query}")
+
+    search_query = query_to_mongodb(query)
+
+    logger.info("New Fulltext search: %s", search_query)
+
+    # convert it to mongoDb compound 
+    # then await response 
+    # send back
 
 async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
     """
