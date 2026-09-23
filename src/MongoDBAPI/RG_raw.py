@@ -163,6 +163,11 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
 
     cursor = await collection.aggregate(pipeline)
     results = await cursor.to_list(length=None)
+    
+
+    logger.info("Number of results: %s", len(results))
+    logger.info("Results: %s", results[:5])
+    
     if results:
         logger.info("Found fulltext: %s", results)
     else:
