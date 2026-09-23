@@ -150,6 +150,15 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
 
     search_query = query_to_mongodb(query)
 
+    test = await collection.find_one({
+        "$or": [
+            {"header": {"$regex": "Ademarius", "$options": "i"}},
+            {"subentries": {"$regex": "Ademarius", "$options": "i"}}
+        ]
+    })
+    
+    logger.info("Test: %s", test)
+
     pipeline = [
         {
             "$search": {
