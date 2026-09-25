@@ -161,7 +161,8 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
         }
     ]
     
-    count_result = await collection.aggregate(count_pipeline).to_list(length=1)
+    count_cursor = await collection.aggregate(count_pipeline)
+    count_result = await count_cursor.to_list(length=1)
     total = count_result[0]["total"] if count_result else 0
     return total
 
