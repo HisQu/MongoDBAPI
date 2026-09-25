@@ -192,8 +192,8 @@ async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Opt
                 "score": {"$meta": "searchScore"}
             }
         }, 
-        {"$skip": {offset}},
-        {"$limit": {page_size}}
+        {"$skip": offset},
+        {"$limit": page_size}
     ]
     cursor = await collection.aggregate(pipeline)
     results = await cursor.to_list(length=None)
