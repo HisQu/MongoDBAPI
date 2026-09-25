@@ -139,7 +139,7 @@ async def get_unannotated_regests_paginated(
             "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
         }
 
-async def cound_regests_by_fulltext(query: dict) -> Optional[int]:
+async def count_regests_by_fulltext(query: dict) -> Optional[int]:
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
