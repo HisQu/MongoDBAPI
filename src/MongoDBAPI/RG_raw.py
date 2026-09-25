@@ -156,17 +156,10 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
                 **search_query
             }
         }, 
-        {
-            "$project": {
-                "_id": 0,
-                "id": 1,
-                "score": {"$meta": "searchScore"}
-            }
-        }
+        {"$count": "total"}
     ]
         
-    count_cursor = await collection.aggregate(count_pipeline)
-    count_result = count_cursor.count()
+    count_result = await collection.aggregate(count_pipeline)
     total = count_result[0]["total"] if count_result else 0
     return total
 
