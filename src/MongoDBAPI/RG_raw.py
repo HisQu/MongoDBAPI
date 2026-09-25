@@ -161,7 +161,7 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
         
     count_result = await collection.aggregate(count_pipeline)
     
-    logger.info("Fetched total: %s", total)
+    logger.info("Fetched total: %s", count_result)
     
     total = count_result[0]["total"] if count_result else 0
     return total
