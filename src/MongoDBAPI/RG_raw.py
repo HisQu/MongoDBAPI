@@ -159,7 +159,8 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
         {"$count": "total"}
     ]
         
-    count_result = await collection.aggregate(count_pipeline)
+    count_cursor = await collection.aggregate(count_pipeline)
+    count_result = await count_cursor.to_list(length=None)
     
     logger.info("Fetched total: %s", count_result)
     
