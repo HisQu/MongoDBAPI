@@ -139,6 +139,32 @@ async def get_unannotated_regests_paginated(
             "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
         }
 
+async def cound_regests_by_fulltext(query: dict) -> Optional[int]:
+    collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for Regest Count by fulltext."
+        )
+        return None
+
+    search_query = query_to_mongodb(query)
+
+    count_pipeline = [
+        {
+            "$search": {
+                "index": "regest_raw_search",
+                **search_query
+            }
+        }, 
+        {
+            "count": "total"
+        }
+    ]
+    
+    count_result = await collection.aggregate(count_pipeline).to_list(length=1)
+    total = count_result[0]["total"] if count_result else 0
+    return total
+
 async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
 
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
