@@ -162,12 +162,10 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
     count_cursor = await collection.aggregate(count_pipeline)
     count_result = await count_cursor.to_list(length=None)
     
-    logger.info("Fetched total: %s", count_result)
-    
     total = count_result[0]["total"] if count_result else 0
     return total
 
-async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
+async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Optional[dict]:
 
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
@@ -177,6 +175,8 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
         return None
 
     search_query = query_to_mongodb(query)
+    
+    offset = (page - 1) * page_size
 
     pipeline = [
         {
@@ -191,7 +191,9 @@ async def get_regests_by_fulltext(query: dict) -> Optional[dict]:
                 "id": 1,
                 "score": {"$meta": "searchScore"}
             }
-        }
+        }, 
+        {"$skip": {offset}},
+        {"$limit": {page_size}}
     ]
     cursor = await collection.aggregate(pipeline)
     results = await cursor.to_list(length=None)
