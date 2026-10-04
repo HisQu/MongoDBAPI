@@ -140,6 +140,20 @@ async def get_unannotated_regests_paginated(
         }
 
 async def count_regests_by_fulltext(query: dict) -> Optional[int]:
+    """
+    Counts raw regests matching a fulltext search query.
+
+    Args:
+        query (dict): The MongoDB Atlas Search query AST produced by query_to_mongodb.
+
+    Returns:
+        Optional[int]: The number of matching regests, or None if the query is empty,
+        the collection is unavailable, or the search fails.
+    """
+    if not query:
+        logger.warning("Attempted to count Regest raw entries with empty fulltext query.")
+        return None
+
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
@@ -147,64 +161,100 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
         )
         return None
 
-    search_query = query_to_mongodb(query)
+    try:
+        search_query = query_to_mongodb(query)
 
-    count_pipeline = [
-        {
-            "$search": {
-                "index": "regest_raw_search",
-                **search_query
-            }
-        }, 
-        {"$count": "total"}
-    ]
-        
-    count_cursor = await collection.aggregate(count_pipeline)
-    count_result = await count_cursor.to_list(length=None)
-    
-    total = count_result[0]["total"] if count_result else 0
-    return total
+        count_pipeline = [
+            {
+                "$search": {
+                    "index": "regest_raw_search",
+                    **search_query,
+                }
+            },
+            {"$count": "total"},
+        ]
 
-async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Optional[dict]:
+        count_cursor = await collection.aggregate(count_pipeline)
+        count_result = await count_cursor.to_list(length=None)
+
+        total = count_result[0]["total"] if count_result else 0
+        logger.info(f"Fulltext regest count query returned {total} matches.")
+        return total
+    except Exception as e:
+        logger.error(
+            f"Error counting Regest raw entries by fulltext query '{query}': {e}",
+            exc_info=True,
+        )
+        return None
+
+async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Optional[list[dict[str, Any]]]:
+    """
+    Retrieves raw regests matching a fulltext search query.
+
+    Args:
+        query (dict): The MongoDB Atlas Search query AST produced by query_to_mongodb.
+        page (int): The page number to retrieve.
+        page_size (int): The number of results per page.
+
+    Returns:
+        Optional[list[dict[str, Any]]]: A list of matching regests, or None if no query
+        is provided, the collection is unavailable, or the search fails.
+    """
+    if not query:
+        logger.warning("Attempted to get Regest raw entries with empty fulltext query.")
+        return None
+
+    if page < 1 or page_size < 1:
+        logger.warning(
+            "Attempted to get Regest raw entries with invalid pagination values: "
+            f"page={page}, page_size={page_size}."
+        )
+        return None
 
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
     if collection is None:
         logger.error(
-            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for Regest Search by fulltext."
+            f"Failed to get collection '{RG_RAW_COLLECTION_NAME}' for fulltext retrieval."
         )
         return None
 
-    search_query = query_to_mongodb(query)
-    
-    offset = (page - 1) * page_size
+    try:
+        search_query = query_to_mongodb(query)
+        offset = (page - 1) * page_size
 
-    pipeline = [
-        {
-            "$search": {
-                "index": "regest_raw_search",
-                **search_query
-            }
-        }, 
-        {
-            "$project": {
-                "_id": 0,
-                "id": 1,
-                "score": {"$meta": "searchScore"}
-            }
-        }, 
-        {"$skip": offset},
-        {"$limit": page_size}
-    ]
-    cursor = await collection.aggregate(pipeline)
-    results = await cursor.to_list(length=None)
-    
-    if results:
-        logger.info("Found fulltext: %s", results)
-        return results
-    else:
-        logger.info("Something went wrong")
-        
-    return None
+        pipeline = [
+            {
+                "$search": {
+                    "index": "regest_raw_search",
+                    **search_query,
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "id": 1,
+                    "score": {"$meta": "searchScore"},
+                }
+            },
+            {"$skip": offset},
+            {"$limit": page_size},
+        ]
+
+        cursor = await collection.aggregate(pipeline)
+        results = await cursor.to_list(length=None)
+
+        if results:
+            logger.info(f"Fulltext regest search returned {len(results)} matches.")
+            return results
+
+        logger.info("No fulltext matches found for query: %s", query)
+        return None
+    except Exception as e:
+        logger.error(
+            f"Error retrieving Regest raw entries by fulltext query '{query}': {e}",
+            exc_info=True,
+        )
+        return None
 
 async def add_regest_raw(regest_data: RegestRawCreate) -> Optional[str]:
     """
