@@ -1,0 +1,58 @@
+def query_to_mongodb(ast):
+    stack = [(ast, False)]
+    results = {}
+
+    while stack:
+        node, processed = stack.pop()
+        node_id = id(node)
+
+        if not processed:
+            stack.append((node, True))
+
+            for child in node.get("children", []):
+                stack.append((child, False))
+
+        else:
+            node_type = node["type"]
+
+            if node_type == "phrase":
+                results[node_id] = {
+                    "phrase": {
+                        "query": node["value"],
+                        "path": ["header", "subentries"]
+                    }
+                }
+
+            elif node_type == "fuzzy":
+                results[node_id] = {
+                    "text": {
+                        "query": node["value"],
+                        "path": ["header", "subentries"],
+                        "fuzzy": {
+                            "maxEdits": node["distance"]
+                        }
+                    }
+                }
+
+            elif node_type == "and":
+                results[node_id] = {
+                    "compound": {
+                        "must": [
+                            results[id(child)]
+                            for child in node["children"]
+                        ]
+                    }
+                }
+
+            elif node_type == "or":
+                results[node_id] = {
+                    "compound": {
+                        "should": [
+                            results[id(child)]
+                            for child in node["children"]
+                        ],
+                        "minimumShouldMatch": 1
+                    }
+                }
+
+    return results[id(ast)]

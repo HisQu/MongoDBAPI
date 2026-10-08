@@ -13,7 +13,7 @@ project_root = os.path.abspath(os.path.join(script_dir, ".."))
 sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
-from.convert import query_to_mongodb
+from .convert_query import query_to_mongodb
 
 logger = logging.getLogger(__name__)
 
