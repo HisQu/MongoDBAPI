@@ -19,7 +19,8 @@ def query_to_mongodb(ast):
                 results[node_id] = {
                     "phrase": {
                         "query": node["value"],
-                        "path": ["header", "subentries"]
+                        "path": ["header", "subentries"],
+                        "score": {"function": {"constant": 1}}
                     }
                 }
 
@@ -30,7 +31,7 @@ def query_to_mongodb(ast):
                         "path": ["header", "subentries"],
                         "fuzzy": {
                             "maxEdits": node["distance"]
-                        }
+                        },
                     }
                 }
 

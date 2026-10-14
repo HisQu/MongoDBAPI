@@ -233,7 +233,7 @@ async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Opt
                 "$project": {
                     "_id": 0,
                     "id": 1,
-                    "score": {"$meta": "searchScore"},
+                    "score": { "$meta": "searchScore" }
                 }
             },
             {"$skip": offset},
