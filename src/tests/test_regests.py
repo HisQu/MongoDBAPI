@@ -28,6 +28,270 @@ from MongoDBAPI.ontologies import (
 TEST_DB_NAME = "UserData_test_regests"
 
 
+def test_query_to_mongodb_phrase():
+    ast = {"type": "phrase", "value": "friedrich"}
+
+    assert rg_raw.query_to_mongodb(ast) == {
+        "phrase": {
+            "query": "friedrich",
+            "path": ["header", "subentries"],
+            "score": {"function": {"constant": 1}},
+        }
+    }
+
+
+def test_query_to_mongodb_fuzzy_and_compound():
+    ast = {
+        "type": "and",
+        "children": [
+            {"type": "phrase", "value": "erhard"},
+            {
+                "type": "or",
+                "children": [
+                    {"type": "phrase", "value": "ulm"},
+                    {"type": "fuzzy", "value": "wien", "distance": 1},
+                ],
+            },
+        ],
+    }
+
+    result = rg_raw.query_to_mongodb(ast)
+
+    assert result == {
+        "compound": {
+            "must": [
+                {
+                    "phrase": {
+                        "query": "erhard",
+                        "path": ["header", "subentries"],
+                        "score": {"function": {"constant": 1}},
+                    }
+                },
+                {
+                    "compound": {
+                        "should": [
+                            {
+                                "phrase": {
+                                    "query": "ulm",
+                                    "path": ["header", "subentries"],
+                                    "score": {"function": {"constant": 1}},
+                                }
+                            },
+                            {
+                                "text": {
+                                    "query": "wien",
+                                    "path": ["header", "subentries"],
+                                    "fuzzy": {"maxEdits": 1},
+                                }
+                            },
+                        ],
+                        "minimumShouldMatch": 1,
+                    }
+                },
+            ]
+        }
+    }
+
+
+@pytest.mark.asyncio
+async def test_count_regests_by_fulltext_empty_query_returns_none():
+    assert await rg_raw.count_regests_by_fulltext({}) is None
+
+
+@pytest.mark.asyncio
+async def test_count_regests_by_fulltext_returns_total_matches(monkeypatch):
+    captured = {}
+
+    class DummyCursor:
+        async def to_list(self, length=None):
+            return [{"total": 7}]
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            captured["pipeline"] = pipeline
+            return DummyCursor()
+
+    async def fake_get_collection(db_name, collection_name):
+        return DummyCollection()
+
+    monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
+    monkeypatch.setattr(
+        rg_raw,
+        "query_to_mongodb",
+        lambda query: {
+            "text": {"query": query["value"], "path": ["header", "subentries"]}
+        },
+    )
+
+    result = await rg_raw.count_regests_by_fulltext(
+        {"type": "phrase", "value": "friedrich"}
+    )
+
+    assert result == 7
+    assert captured["pipeline"] == [
+        {
+            "$search": {
+                "index": "regest_raw_search",
+                "text": {
+                    "query": "friedrich",
+                    "path": ["header", "subentries"],
+                },
+            }
+        },
+        {"$count": "total"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_regests_by_fulltext_returns_matches_and_score(monkeypatch):
+    captured = {}
+
+    class DummyCursor:
+        async def to_list(self, length=None):
+            return [
+                {"id": "TST-001", "score": 10.8},
+                {"id": "TST-002", "score": 7.6},
+            ]
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            captured["pipeline"] = pipeline
+            return DummyCursor()
+
+    async def fake_get_collection(db_name, collection_name):
+        return DummyCollection()
+
+    monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
+    monkeypatch.setattr(
+        rg_raw,
+        "query_to_mongodb",
+        lambda query: {
+            "text": {"query": query["value"], "path": ["header", "subentries"]}
+        },
+    )
+
+    result = await rg_raw.get_regests_by_fulltext(
+        {"type": "phrase", "value": "friedrich"}, page=2, page_size=10
+    )
+
+    assert result == [
+        {"id": "TST-001", "score": 10.8},
+        {"id": "TST-002", "score": 7.6},
+    ]
+    assert captured["pipeline"] == [
+        {
+            "$search": {
+                "index": "regest_raw_search",
+                "text": {
+                    "query": "friedrich",
+                    "path": ["header", "subentries"],
+                },
+            }
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "id": 1,
+                "score": {"$meta": "searchScore"},
+            }
+        },
+        {"$skip": 10},
+        {"$limit": 10},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_regests_by_fulltext_empty_query_returns_none(monkeypatch):
+    async def fail_if_called(*args, **kwargs):
+        pytest.fail("Database should not be accessed for an empty query")
+
+    monkeypatch.setattr(rg_raw, "get_collection", fail_if_called)
+
+    result = await rg_raw.get_regests_by_fulltext({}, page=1, page_size=10)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("page", "page_size"),
+    [(0, 10), (-1, 10), (1, 0), (1, -1)],
+)
+async def test_get_regests_by_fulltext_invalid_pagination_returns_none(
+    monkeypatch, page, page_size
+):
+    async def fail_if_called(*args, **kwargs):
+        pytest.fail("Database should not be accessed with invalid pagination")
+
+    monkeypatch.setattr(rg_raw, "get_collection", fail_if_called)
+
+    result = await rg_raw.get_regests_by_fulltext(
+        {"type": "phrase", "value": "friedrich"},
+        page=page,
+        page_size=page_size,
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_regests_by_fulltext_no_matches_returns_none(monkeypatch):
+    class DummyCursor:
+        async def to_list(self, length=None):
+            return []
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            return DummyCursor()
+
+    async def fake_get_collection(db_name, collection_name):
+        return DummyCollection()
+
+    monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
+    monkeypatch.setattr(
+        rg_raw,
+        "query_to_mongodb",
+        lambda query: {
+            "phrase": {"query": query["value"], "path": ["header", "subentries"]}
+        },
+    )
+
+    result = await rg_raw.get_regests_by_fulltext(
+        {"type": "phrase", "value": "not-found"},
+        page=1,
+        page_size=10,
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_regests_by_fulltext_aggregate_error_returns_none(monkeypatch):
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            raise RuntimeError("Atlas Search unavailable")
+
+    async def fake_get_collection(db_name, collection_name):
+        return DummyCollection()
+
+    monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
+    monkeypatch.setattr(
+        rg_raw,
+        "query_to_mongodb",
+        lambda query: {
+            "phrase": {"query": query["value"], "path": ["header", "subentries"]}
+        },
+    )
+
+    result = await rg_raw.get_regests_by_fulltext(
+        {"type": "phrase", "value": "friedrich"},
+        page=1,
+        page_size=10,
+    )
+
+    assert result is None
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def use_test_database(monkeypatch):
     """
@@ -191,7 +455,7 @@ async def test_get_annotated_regest_by_regest_id_and_version_and_update():
     assert fetched.regest_id == regest_id
     assert fetched.version == version
     assert len(fetched.header_entities) == 1
-    assert fetched.header_entities[0]["value"] == "Erhardus"
+    assert fetched.header_entities[0].value == "Erhardus"
 
     # update some properties
     new_header_entities = [
@@ -214,7 +478,7 @@ async def test_get_annotated_regest_by_regest_id_and_version_and_update():
     fetched_after_update = await get_annotated_regest_by_id_and_version(regest_id, version)
     assert fetched_after_update is not None
     assert len(fetched_after_update.header_entities) == 2
-    assert fetched_after_update.header_entities[1]["value"] == "Naseloys"
+    assert fetched_after_update.header_entities[1].value == "Naseloys"
     assert fetched_after_update.competency_questions == new_questions
 
 
