@@ -1,4 +1,5 @@
-def query_to_mongodb(ast):
+def query_to_mongodb(ast, path=None):
+    search_path = ["header", "subentries"] if path is None else path
     stack = [(ast, False)]
     results = {}
 
@@ -19,7 +20,7 @@ def query_to_mongodb(ast):
                 results[node_id] = {
                     "phrase": {
                         "query": node["value"],
-                        "path": ["header", "subentries"],
+                        "path": search_path,
                         "score": {"function": {"constant": 1}}
                     }
                 }
@@ -28,7 +29,7 @@ def query_to_mongodb(ast):
                 results[node_id] = {
                     "text": {
                         "query": node["value"],
-                        "path": ["header", "subentries"],
+                        "path": search_path,
                         "fuzzy": {
                             "maxEdits": node["distance"]
                         },

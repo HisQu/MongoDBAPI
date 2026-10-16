@@ -11,6 +11,7 @@ project_root = os.path.abspath(os.path.join(script_dir, ".."))
 sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
+from .convert_query import query_to_mongodb
 from . import RG_raw as rg_raw
 from . import flask_mongo
 from .provenance import GenerationDependency
@@ -711,6 +712,130 @@ async def get_mongo_ids_by_regest_id_raw(
         )
         return []
 
+async def get_ontology_by_fulltext(
+    query: dict, page: int, page_size: int
+) -> Optional[list[dict[str, Any]]]:
+    """
+    Retrieves ontology entries matching a fulltext search query.
+
+    Args:
+        query: The search query AST produced by query_to_mongodb.
+        page: The page number to retrieve.
+        page_size: The number of results per page.
+
+    Returns:
+        A list of matching ontology entries with their search scores, or None if the
+        query is empty, pagination is invalid, the collection is unavailable, or the
+        search fails.
+    """
+    if not query:
+        logger.warning("Attempted to get ontology entries with empty fulltext query.")
+        return None
+
+    if page < 1 or page_size < 1:
+        logger.warning(
+            "Attempted to get ontology entries with invalid pagination values: "
+            f"page={page}, page_size={page_size}."
+        )
+        return None
+
+    collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext retrieval."
+        )
+        return None
+
+    try:
+        search_query = query_to_mongodb(
+            query, path=["ontology_name", "explanation", "abox", "tbox"]
+        )
+        offset = (page - 1) * page_size
+
+        pipeline = [
+            {
+                "$search": {
+                    "index": "ontology_search",
+                    **search_query,
+                }
+            },
+            {
+                "$project": {
+                    "_id": 1,
+                    "regest_id": 1,
+                    "version": 1,
+                    "type": 1,
+                    "score": {"$meta": "searchScore"},
+                }
+            },
+            {"$skip": offset},
+            {"$limit": page_size},
+        ]
+
+        cursor = await collection.aggregate(pipeline)
+        results = await cursor.to_list(length=None)
+
+        if results:
+            logger.info(f"Fulltext ontology search returned {len(results)} matches.")
+            return results
+
+        logger.info("No ontology fulltext matches found for query: %s", query)
+        return None
+    except Exception as e:
+        logger.error(
+            f"Error retrieving ontology entries by fulltext query '{query}': {e}",
+            exc_info=True,
+        )
+        return None
+
+async def count_ontology_by_fulltext(query: dict) -> Optional[int]:
+    """
+    Counts ontology entries matching a fulltext search query.
+
+    Args:
+        query: The MongoDB Atlas Search query AST produced by query_to_mongodb.
+
+    Returns:
+        The number of matching ontology entries, or None if the query is empty,
+        the collection is unavailable, or the search fails.
+    """
+    if not query:
+        logger.warning("Attempted to count ontology entries with empty fulltext query.")
+        return None
+
+    collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext count."
+        )
+        return None
+
+    try:
+        search_query = query_to_mongodb(
+            query, path=["ontology_name", "explanation", "abox", "tbox"]
+        )
+        count_pipeline = [
+            {
+                "$search": {
+                    "index": "ontology_search",
+                    **search_query,
+                }
+            },
+            {"$count": "total"},
+        ]
+
+        count_cursor = await collection.aggregate(count_pipeline)
+        count_result = await count_cursor.to_list(length=None)
+
+        total = count_result[0]["total"] if count_result else 0
+        logger.info("Fulltext ontology count query returned %s matches.", total)
+        return total
+    except Exception as e:
+        logger.error(
+            f"Error counting ontology entries by fulltext query '{query}': {e}",
+            exc_info=True,
+        )
+        return None
 
 if __name__ == "__main__":
     import asyncio
