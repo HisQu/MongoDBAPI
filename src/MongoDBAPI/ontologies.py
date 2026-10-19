@@ -847,25 +847,28 @@ async def get_regests_with_annotations(
     page_size: int,
     *,
     branch_slug: str = "main",
-) -> Optional[list[dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], int]:
     """
-    Retrieves raw regests matching a fulltext query.
+    Retrieves paginated raw regests and the total number of matching results.
 
     Searches annotation labels in the collection for ``branch_slug``. Defaults to
     the ``main`` branch collection.
+
+    Returns:
+        A tuple of the current page's results and the total number of combined matches.
     """
     if not query:
         logger.warning(
             "Attempted to get Regest entries with annotations using an empty fulltext query."
         )
-        return None
+        return [], 0
 
     if page < 1 or page_size < 1:
         logger.warning(
             "Attempted to get Regest entries with annotations using invalid pagination "
             f"values: page={page}, page_size={page_size}."
         )
-        return None
+        return [], 0
 
     from .collection_scopes import collection_name_for_branch
 
@@ -881,7 +884,7 @@ async def get_regests_with_annotations(
             f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
             "for fulltext retrieval."
         )
-        return None
+        return [], 0
 
     try:
         search_query = rg_raw.query_to_mongodb(query)
@@ -907,7 +910,7 @@ async def get_regests_with_annotations(
 
         if not fulltext_results:
             logger.info("No fulltext regest matches found for query: %s", query)
-            return None
+            return [], 0
 
         label_queries = []
         if header_annotation_labels:
@@ -940,7 +943,7 @@ async def get_regests_with_annotations(
                     "Failed to get collection '%s' for annotation label search.",
                     annotation_collection_name,
                 )
-                return None
+                return [], 0
 
             label_query = {"compound": {"must": label_queries}}
             label_pipeline = [
@@ -976,34 +979,24 @@ async def get_regests_with_annotations(
         combined_results = []
         for fulltext_result in fulltext_results:
             regest_id = fulltext_result["id"]
-            if regest_id not in label_scores:
-                continue
+            if not label_queries:
+                combined_results.append(dict(fulltext_result))
+            elif regest_id in label_scores:
+                combined_result = dict(fulltext_result)
+                # Transitional scoring: sum the full-text and annotation scores.
+                combined_result["score"] += label_scores[regest_id]
+                combined_results.append(combined_result)
 
-            combined_result = dict(fulltext_result)
-            # Transitional scoring: sum the full-text and annotation scores.
-            combined_result["score"] += label_scores[regest_id]
-            combined_results.append(combined_result)
-
-        if not combined_results:
-            logger.info("No regests matched both fulltext and annotation labels.")
-            return None
-
+        total = len(combined_results)
         offset = (page - 1) * page_size
         paginated_results = combined_results[offset : offset + page_size]
-        if not paginated_results:
-            logger.info(
-                "No combined regest matches found for page %s (page_size=%s).",
-                page,
-                page_size,
-            )
-            return None
-        return paginated_results
+        return paginated_results, total
     except Exception as e:
         logger.error(
             f"Error retrieving regests with annotations for fulltext query '{query}': {e}",
             exc_info=True,
         )
-        return None
+        return [], 0
 
 if __name__ == "__main__":
     import asyncio

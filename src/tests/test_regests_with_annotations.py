@@ -49,7 +49,9 @@ async def test_get_regests_with_annotations_uses_fulltext_query_and_paginates(
         page_size=1,
     )
 
-    assert result == [{"id": "REG-002", "score": 8.0}]
+    data, total = result
+    assert data == [{"id": "REG-002", "score": 8.0}]
+    assert total == 3
     assert captured["collections"] == [
         (ontologies.rg_raw.RG_RAW_DB_NAME, ontologies.rg_raw.RG_RAW_COLLECTION_NAME),
         (
@@ -140,7 +142,7 @@ async def test_get_regests_with_annotations_empty_query_skips_database(monkeypat
         page_size=10,
     )
 
-    assert result is None
+    assert result == ([], 0)
 
 
 @pytest.mark.asyncio
