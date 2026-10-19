@@ -870,6 +870,7 @@ async def get_regests_with_annotations(
         )
         return [], 0
 
+    
     from .collection_scopes import collection_name_for_branch
 
     annotation_collection_name = collection_name_for_branch(
@@ -997,6 +998,153 @@ async def get_regests_with_annotations(
             exc_info=True,
         )
         return [], 0
+
+async def get_ontologies_with_annotations(
+    context: Any,
+    query: dict,
+    header_annotation_labels: list[str],
+    subentry_annotation_labels: list[str],
+    page: int,
+    page_size: int,
+    *,
+    branch_slug: str = "main",
+) -> tuple[list[dict[str, Any]], int]:
+    if not query:
+        return [], 0
+    if page < 1 or page_size < 1:
+        logger.warning(
+            "Attempted to get ontologies with annotations using invalid pagination "
+            "values: page=%s, page_size=%s.",
+            page,
+            page_size,
+        )
+        return [], 0
+
+    try:
+        from .collection_scopes import collection_name_for_branch
+
+        annotation_collection_name = collection_name_for_branch(
+            annotated.ANNOTATED_COLLECTION_NAME, branch_slug
+        )
+
+        ontology_collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+        if ontology_collection is None:
+            logger.error(
+                f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext retrieval."
+            )
+            return [], 0
+
+        ontology_query = query_to_mongodb(
+            query, path=["ontology_name", "explanation", "abox", "tbox"]
+        )
+        ontology_cursor = await ontology_collection.aggregate(
+            [
+                {
+                    "$search": {
+                        "index": "ontology_search",
+                        **ontology_query,
+                    }
+                },
+                {
+                    "$project": {
+                        "_id": 0,
+                        "regest_id": 1,
+                        "score": {"$meta": "searchScore"},
+                    }
+                },
+            ]
+        )
+        ontology_results = await ontology_cursor.to_list(length=None)
+        if not ontology_results:
+            logger.info("No fulltext ontology matches found for query: %s", query)
+            return [], 0
+
+        label_queries = []
+        if header_annotation_labels:
+            label_queries.extend(
+                list_to_mongodb(
+                    [
+                        {"type": "phrase", "value": label}
+                        for label in header_annotation_labels
+                    ],
+                    path=["header_entities.type"],
+                )["compound"]["must"]
+            )
+        if subentry_annotation_labels:
+            label_queries.extend(
+                list_to_mongodb(
+                    [
+                        {"type": "phrase", "value": label}
+                        for label in subentry_annotation_labels
+                    ],
+                    path=["subentry_entities.type"],
+                )["compound"]["must"]
+            )
+
+        annotation_scores: dict[str, float] = {}
+        if label_queries:
+            annotation_collection = await get_collection(
+                annotated.ANNOTATED_DB_NAME, annotation_collection_name
+            )
+            if annotation_collection is None:
+                logger.error(
+                    "Annotation collection '%s' is unavailable.",
+                    context.annotation_collection,
+                )
+                return [], 0
+
+            annotation_cursor = await annotation_collection.aggregate(
+                [
+                    {
+                        "$search": {
+                            "index": "annotation_label_search",
+                            "compound": {"must": label_queries},
+                        }
+                    },
+                    {
+                        "$project": {
+                            "_id": 0,
+                            "regest_id": 1,
+                            "score": {"$meta": "searchScore"},
+                        }
+                    },
+                ]
+            )
+            annotation_results = await annotation_cursor.to_list(length=None)
+            for annotation_result in annotation_results:
+                regest_id = annotation_result.get("regest_id")
+                if regest_id is None:
+                    continue
+                score = annotation_result["score"]
+                annotation_scores[regest_id] = max(
+                    annotation_scores.get(regest_id, score), score
+                )
+
+            logger.info("Annotation label search returned %s matches.", len(annotation_results))
+
+        combined_results = []
+        for ontology_result in ontology_results:
+            regest_id = ontology_result.get("regest_id")
+            if not label_queries:
+                combined_results.append(dict(ontology_result))
+            elif regest_id in annotation_scores:
+                combined_result = dict(ontology_result)
+                # Transitional scoring: sum the ontology and annotation scores.
+                combined_result["score"] += annotation_scores[regest_id]
+                combined_results.append(combined_result)
+
+        total = len(combined_results)
+        offset = (page - 1) * page_size
+        return combined_results[offset : offset + page_size], total
+    except Exception as e:
+        logger.error(
+            "Error retrieving ontologies with annotations for fulltext query '%s': %s",
+            query,
+            e,
+            exc_info=True,
+        )
+        return [], 0
+
 
 if __name__ == "__main__":
     import asyncio
