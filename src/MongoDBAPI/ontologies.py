@@ -12,7 +12,9 @@ sys.path.insert(0, project_root)
 from .database_connector import get_collection
 from .database_connector import close_mongo_client
 from .convert_query import query_to_mongodb
+from .convert_query import list_to_mongodb
 from . import RG_raw as rg_raw
+from . import annotated
 from . import flask_mongo
 from .provenance import GenerationDependency
 
@@ -833,6 +835,172 @@ async def count_ontology_by_fulltext(query: dict) -> Optional[int]:
     except Exception as e:
         logger.error(
             f"Error counting ontology entries by fulltext query '{query}': {e}",
+            exc_info=True,
+        )
+        return None
+
+async def get_regests_with_annotations(
+    query: dict,
+    header_annotation_labels: list[str],
+    subentry_annotation_labels: list[str],
+    page: int,
+    page_size: int,
+    *,
+    branch_slug: str = "main",
+) -> Optional[list[dict[str, Any]]]:
+    """
+    Retrieves raw regests matching a fulltext query.
+
+    Searches annotation labels in the collection for ``branch_slug``. Defaults to
+    the ``main`` branch collection.
+    """
+    if not query:
+        logger.warning(
+            "Attempted to get Regest entries with annotations using an empty fulltext query."
+        )
+        return None
+
+    if page < 1 or page_size < 1:
+        logger.warning(
+            "Attempted to get Regest entries with annotations using invalid pagination "
+            f"values: page={page}, page_size={page_size}."
+        )
+        return None
+
+    from .collection_scopes import collection_name_for_branch
+
+    annotation_collection_name = collection_name_for_branch(
+        annotated.ANNOTATED_COLLECTION_NAME, branch_slug
+    )
+
+    collection = await get_collection(
+        rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
+    )
+    if collection is None:
+        logger.error(
+            f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
+            "for fulltext retrieval."
+        )
+        return None
+
+    try:
+        search_query = rg_raw.query_to_mongodb(query)
+
+        pipeline = [
+            {
+                "$search": {
+                    "index": "regest_raw_search",
+                    **search_query,
+                }
+            },
+            {
+                "$project": {
+                    "_id": 0,
+                    "id": 1,
+                    "score": {"$meta": "searchScore"},
+                }
+            },
+        ]
+
+        cursor = await collection.aggregate(pipeline)
+        fulltext_results = await cursor.to_list(length=None)
+
+        if not fulltext_results:
+            logger.info("No fulltext regest matches found for query: %s", query)
+            return None
+
+        label_queries = []
+        if header_annotation_labels:
+            label_queries.extend(
+                list_to_mongodb(
+                    [
+                        {"type": "phrase", "value": label}
+                        for label in header_annotation_labels
+                    ],
+                    path=["header_entities.type"],
+                )["compound"]["must"]
+            )
+        if subentry_annotation_labels:
+            label_queries.extend(
+                list_to_mongodb(
+                    [
+                        {"type": "phrase", "value": label}
+                        for label in subentry_annotation_labels
+                    ],
+                    path=["subentry_entities.type"],
+                )["compound"]["must"]
+            )
+        label_results = []
+        if label_queries:
+            annotation_collection = await get_collection(
+                annotated.ANNOTATED_DB_NAME, annotation_collection_name
+            )
+            if annotation_collection is None:
+                logger.error(
+                    "Failed to get collection '%s' for annotation label search.",
+                    annotation_collection_name,
+                )
+                return None
+
+            label_query = {"compound": {"must": label_queries}}
+            label_pipeline = [
+                {
+                    "$search": {
+                        "index": "annotation_label_search",
+                        **label_query,
+                    }
+                },
+                {
+                    "$project": {
+                        "_id": 0,
+                        "regest_id": 1,
+                        "score": {"$meta": "searchScore"},
+                    }
+                },
+            ]
+            label_cursor = await annotation_collection.aggregate(label_pipeline)
+            label_results = await label_cursor.to_list(length=None)
+
+        logger.info("Annotation label search returned %s matches.", len(label_results))
+
+        label_scores: dict[str, float] = {}
+        for label_result in label_results:
+            regest_id = label_result.get("regest_id")
+            if regest_id is None:
+                continue
+            label_score = label_result["score"]
+            label_scores[regest_id] = max(
+                label_scores.get(regest_id, label_score), label_score
+            )
+
+        combined_results = []
+        for fulltext_result in fulltext_results:
+            regest_id = fulltext_result["id"]
+            if regest_id not in label_scores:
+                continue
+
+            combined_result = dict(fulltext_result)
+            # Transitional scoring: sum the full-text and annotation scores.
+            combined_result["score"] += label_scores[regest_id]
+            combined_results.append(combined_result)
+
+        if not combined_results:
+            logger.info("No regests matched both fulltext and annotation labels.")
+            return None
+
+        offset = (page - 1) * page_size
+        paginated_results = combined_results[offset : offset + page_size]
+        if not paginated_results:
+            logger.info(
+                "No combined regest matches found for page %s (page_size=%s).",
+                page,
+                page_size,
+            )
+            return None
+        return paginated_results
+    except Exception as e:
+        logger.error(
+            f"Error retrieving regests with annotations for fulltext query '{query}': {e}",
             exc_info=True,
         )
         return None

@@ -58,3 +58,12 @@ def query_to_mongodb(ast, path=None):
                 }
 
     return results[id(ast)]
+
+
+def list_to_mongodb(asts, path=None):
+    """Convert a list of query ASTs into a MongoDB AND compound query."""
+    return {
+        "compound": {
+            "must": [query_to_mongodb(ast, path=path) for ast in asts]
+        }
+    }

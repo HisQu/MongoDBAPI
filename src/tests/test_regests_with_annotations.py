@@ -1,0 +1,182 @@
+import pytest
+
+import MongoDBAPI.ontologies as ontologies
+
+
+@pytest.mark.asyncio
+async def test_get_regests_with_annotations_uses_fulltext_query_and_paginates(
+    monkeypatch,
+):
+    captured = {}
+    fulltext_results = [
+        {"id": "REG-001", "score": 6.5},
+        {"id": "REG-002", "score": 3.0},
+        {"id": "REG-003", "score": 4.0},
+    ]
+
+    class DummyCursor:
+        def __init__(self, results):
+            self.results = results
+
+        async def to_list(self, length=None):
+            return self.results
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            captured.setdefault("pipelines", []).append(pipeline)
+            if len(captured["pipelines"]) == 1:
+                return DummyCursor(fulltext_results)
+            return DummyCursor(
+                [
+                    {"regest_id": "REG-001", "score": 2.5},
+                    {"regest_id": "REG-001", "score": 1.5},
+                    {"regest_id": "REG-002", "score": 5.0},
+                    {"regest_id": "REG-003", "score": 0.5},
+                ]
+            )
+
+    async def fake_get_collection(db_name, collection_name):
+        captured.setdefault("collections", []).append((db_name, collection_name))
+        return DummyCollection()
+
+    monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
+
+    result = await ontologies.get_regests_with_annotations(
+        {"type": "phrase", "value": "friedrich"},
+        header_annotation_labels=["person", "place"],
+        subentry_annotation_labels=["event", "date"],
+        page=2,
+        page_size=1,
+    )
+
+    assert result == [{"id": "REG-002", "score": 8.0}]
+    assert captured["collections"] == [
+        (ontologies.rg_raw.RG_RAW_DB_NAME, ontologies.rg_raw.RG_RAW_COLLECTION_NAME),
+        (
+            ontologies.annotated.ANNOTATED_DB_NAME,
+            f"{ontologies.annotated.ANNOTATED_COLLECTION_NAME}__main",
+        ),
+    ]
+    assert captured["pipelines"][0] == [
+        {
+            "$search": {
+                "index": "regest_raw_search",
+                "phrase": {
+                    "query": "friedrich",
+                    "path": ["header", "subentries"],
+                    "score": {"function": {"constant": 1}},
+                },
+            }
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "id": 1,
+                "score": {"$meta": "searchScore"},
+            }
+        },
+    ]
+    assert len(captured["pipelines"]) == 2
+    assert captured["pipelines"][1] == [
+        {
+            "$search": {
+                "index": "annotation_label_search",
+                "compound": {
+                    "must": [
+                        {
+                            "phrase": {
+                                "query": "person",
+                                "path": ["header_entities.type"],
+                                "score": {"function": {"constant": 1}},
+                            }
+                        },
+                        {
+                            "phrase": {
+                                "query": "place",
+                                "path": ["header_entities.type"],
+                                "score": {"function": {"constant": 1}},
+                            }
+                        },
+                        {
+                            "phrase": {
+                                "query": "event",
+                                "path": ["subentry_entities.type"],
+                                "score": {"function": {"constant": 1}},
+                            }
+                        },
+                        {
+                            "phrase": {
+                                "query": "date",
+                                "path": ["subentry_entities.type"],
+                                "score": {"function": {"constant": 1}},
+                            }
+                        },
+                    ]
+                },
+            },
+        },
+        {
+            "$project": {
+                "_id": 0,
+                "regest_id": 1,
+                "score": {"$meta": "searchScore"},
+            }
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_regests_with_annotations_empty_query_skips_database(monkeypatch):
+    async def fail_if_called(*args, **kwargs):
+        pytest.fail("Database should not be accessed for an empty query")
+
+    monkeypatch.setattr(ontologies, "get_collection", fail_if_called)
+
+    result = await ontologies.get_regests_with_annotations(
+        {},
+        header_annotation_labels=[],
+        subentry_annotation_labels=[],
+        page=1,
+        page_size=10,
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_regests_with_annotations_uses_requested_branch_collection(
+    monkeypatch,
+):
+    captured = {}
+
+    class DummyCursor:
+        async def to_list(self, length=None):
+            return [{"id": "REG-001", "score": 2.0}]
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            captured.setdefault("pipelines", []).append(pipeline)
+            return DummyCursor()
+
+    async def fake_get_collection(db_name, collection_name):
+        captured.setdefault("collections", []).append((db_name, collection_name))
+        return DummyCollection()
+
+    monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
+
+    await ontologies.get_regests_with_annotations(
+        {"type": "phrase", "value": "friedrich"},
+        header_annotation_labels=["person"],
+        subentry_annotation_labels=[],
+        page=1,
+        page_size=10,
+        branch_slug="feature-branch",
+    )
+
+    assert captured["collections"] == [
+        (ontologies.rg_raw.RG_RAW_DB_NAME, ontologies.rg_raw.RG_RAW_COLLECTION_NAME),
+        (
+            ontologies.annotated.ANNOTATED_DB_NAME,
+            f"{ontologies.annotated.ANNOTATED_COLLECTION_NAME}__feature-branch",
+        ),
+    ]
