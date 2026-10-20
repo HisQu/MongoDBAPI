@@ -715,7 +715,7 @@ async def get_mongo_ids_by_regest_id_raw(
         return []
 
 async def get_ontology_by_fulltext(
-    query: dict, page: int, page_size: int
+    context: Any, query: dict, page: int, page_size: int
 ) -> Optional[list[dict[str, Any]]]:
     """
     Retrieves ontology entries matching a fulltext search query.
@@ -741,10 +741,13 @@ async def get_ontology_by_fulltext(
         )
         return None
 
-    collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+    collection = await get_collection(
+        ONTOLOGY_DB_NAME, context.ontology_collection
+    )
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext retrieval."
+            "Failed to get collection '%s' for fulltext retrieval.",
+            context.ontology_collection,
         )
         return None
 
@@ -790,7 +793,7 @@ async def get_ontology_by_fulltext(
         )
         return None
 
-async def count_ontology_by_fulltext(query: dict) -> Optional[int]:
+async def count_ontology_by_fulltext(context: Any, query: dict) -> Optional[int]:
     """
     Counts ontology entries matching a fulltext search query.
 
@@ -805,10 +808,13 @@ async def count_ontology_by_fulltext(query: dict) -> Optional[int]:
         logger.warning("Attempted to count ontology entries with empty fulltext query.")
         return None
 
-    collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
+    collection = await get_collection(
+        ONTOLOGY_DB_NAME, context.ontology_collection
+    )
     if collection is None:
         logger.error(
-            f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext count."
+            "Failed to get collection '%s' for fulltext count.",
+            context.ontology_collection,
         )
         return None
 
@@ -840,19 +846,17 @@ async def count_ontology_by_fulltext(query: dict) -> Optional[int]:
         return None
 
 async def get_regests_with_annotations(
+    context: Any,
     query: dict,
     header_annotation_labels: list[str],
     subentry_annotation_labels: list[str],
     page: int,
     page_size: int,
-    *,
-    branch_slug: str = "main",
 ) -> tuple[list[dict[str, Any]], int]:
     """
     Retrieves paginated raw regests and the total number of matching results.
 
-    Searches annotation labels in the collection for ``branch_slug``. Defaults to
-    the ``main`` branch collection.
+    Searches annotation labels in the branch-specific collection from ``context``.
 
     Returns:
         A tuple of the current page's results and the total number of combined matches.
@@ -869,14 +873,6 @@ async def get_regests_with_annotations(
             f"values: page={page}, page_size={page_size}."
         )
         return [], 0
-
-    
-    from .collection_scopes import collection_name_for_branch
-
-    annotation_collection_name = collection_name_for_branch(
-        annotated.ANNOTATED_COLLECTION_NAME, branch_slug
-    )
-
     collection = await get_collection(
         rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
     )
@@ -937,12 +933,12 @@ async def get_regests_with_annotations(
         label_results = []
         if label_queries:
             annotation_collection = await get_collection(
-                annotated.ANNOTATED_DB_NAME, annotation_collection_name
+                annotated.ANNOTATED_DB_NAME, context.annotation_collection
             )
             if annotation_collection is None:
                 logger.error(
                     "Failed to get collection '%s' for annotation label search.",
-                    annotation_collection_name,
+                    context.annotation_collection,
                 )
                 return [], 0
 
@@ -1006,8 +1002,6 @@ async def get_ontologies_with_annotations(
     subentry_annotation_labels: list[str],
     page: int,
     page_size: int,
-    *,
-    branch_slug: str = "main",
 ) -> tuple[list[dict[str, Any]], int]:
     if not query:
         return [], 0
@@ -1021,16 +1015,13 @@ async def get_ontologies_with_annotations(
         return [], 0
 
     try:
-        from .collection_scopes import collection_name_for_branch
-
-        annotation_collection_name = collection_name_for_branch(
-            annotated.ANNOTATED_COLLECTION_NAME, branch_slug
+        ontology_collection = await get_collection(
+            ONTOLOGY_DB_NAME, context.ontology_collection
         )
-
-        ontology_collection = await get_collection(ONTOLOGY_DB_NAME, ONTOLOGY_COLLECTION_NAME)
         if ontology_collection is None:
             logger.error(
-                f"Failed to get collection '{ONTOLOGY_COLLECTION_NAME}' for fulltext retrieval."
+                "Failed to get collection '%s' for fulltext retrieval.",
+                context.ontology_collection,
             )
             return [], 0
 
@@ -1084,7 +1075,7 @@ async def get_ontologies_with_annotations(
         annotation_scores: dict[str, float] = {}
         if label_queries:
             annotation_collection = await get_collection(
-                annotated.ANNOTATED_DB_NAME, annotation_collection_name
+                annotated.ANNOTATED_DB_NAME, context.annotation_collection
             )
             if annotation_collection is None:
                 logger.error(

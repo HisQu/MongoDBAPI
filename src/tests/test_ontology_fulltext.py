@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 import MongoDBAPI.ontologies as ontologies
@@ -30,15 +32,16 @@ async def test_get_ontology_by_fulltext_returns_matches_and_score(monkeypatch):
         return DummyCollection()
 
     monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
+    context = SimpleNamespace(ontology_collection="ontologies__test")
 
     result = await ontologies.get_ontology_by_fulltext(
-        {"type": "phrase", "value": "Test"}, page=2, page_size=10
+        context, {"type": "phrase", "value": "Test"}, page=2, page_size=10
     )
 
     assert result == expected_results
     assert captured["collection"] == (
         ontologies.ONTOLOGY_DB_NAME,
-        ontologies.ONTOLOGY_COLLECTION_NAME,
+        "ontologies__test",
     )
     assert captured["pipeline"][0] == {
         "$search": {
@@ -61,7 +64,12 @@ async def test_get_ontology_by_fulltext_empty_query_skips_database(monkeypatch):
 
     monkeypatch.setattr(ontologies, "get_collection", fail_if_called)
 
-    result = await ontologies.get_ontology_by_fulltext({}, page=1, page_size=10)
+    result = await ontologies.get_ontology_by_fulltext(
+        SimpleNamespace(ontology_collection="ontologies__test"),
+        {},
+        page=1,
+        page_size=10,
+    )
 
     assert result is None
 
@@ -84,15 +92,16 @@ async def test_count_ontology_by_fulltext_returns_total(monkeypatch):
         return DummyCollection()
 
     monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
+    context = SimpleNamespace(ontology_collection="ontologies__test")
 
     result = await ontologies.count_ontology_by_fulltext(
-        {"type": "phrase", "value": "Test"}
+        context, {"type": "phrase", "value": "Test"}
     )
 
     assert result == 7
     assert captured["collection"] == (
         ontologies.ONTOLOGY_DB_NAME,
-        ontologies.ONTOLOGY_COLLECTION_NAME,
+        "ontologies__test",
     )
     assert captured["pipeline"] == [
         {
@@ -116,6 +125,8 @@ async def test_count_ontology_by_fulltext_empty_query_skips_database(monkeypatch
 
     monkeypatch.setattr(ontologies, "get_collection", fail_if_called)
 
-    result = await ontologies.count_ontology_by_fulltext({})
+    result = await ontologies.count_ontology_by_fulltext(
+        SimpleNamespace(ontology_collection="ontologies__test"), {}
+    )
 
     assert result is None

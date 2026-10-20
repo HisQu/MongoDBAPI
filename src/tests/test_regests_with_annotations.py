@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 
 import MongoDBAPI.ontologies as ontologies
 
@@ -41,7 +42,9 @@ async def test_get_regests_with_annotations_uses_fulltext_query_and_paginates(
 
     monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
 
+    context = SimpleNamespace(annotation_collection="annotations__main")
     result = await ontologies.get_regests_with_annotations(
+        context,
         {"type": "phrase", "value": "friedrich"},
         header_annotation_labels=["person", "place"],
         subentry_annotation_labels=["event", "date"],
@@ -56,7 +59,7 @@ async def test_get_regests_with_annotations_uses_fulltext_query_and_paginates(
         (ontologies.rg_raw.RG_RAW_DB_NAME, ontologies.rg_raw.RG_RAW_COLLECTION_NAME),
         (
             ontologies.annotated.ANNOTATED_DB_NAME,
-            f"{ontologies.annotated.ANNOTATED_COLLECTION_NAME}__main",
+            "annotations__main",
         ),
     ]
     assert captured["pipelines"][0] == [
@@ -135,6 +138,7 @@ async def test_get_regests_with_annotations_empty_query_skips_database(monkeypat
     monkeypatch.setattr(ontologies, "get_collection", fail_if_called)
 
     result = await ontologies.get_regests_with_annotations(
+        SimpleNamespace(annotation_collection="annotations__main"),
         {},
         header_annotation_labels=[],
         subentry_annotation_labels=[],
@@ -146,7 +150,7 @@ async def test_get_regests_with_annotations_empty_query_skips_database(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_get_regests_with_annotations_uses_requested_branch_collection(
+async def test_get_regests_with_annotations_uses_context_collection(
     monkeypatch,
 ):
     captured = {}
@@ -167,18 +171,18 @@ async def test_get_regests_with_annotations_uses_requested_branch_collection(
     monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
 
     await ontologies.get_regests_with_annotations(
+        SimpleNamespace(annotation_collection="annotations__feature-branch"),
         {"type": "phrase", "value": "friedrich"},
         header_annotation_labels=["person"],
         subentry_annotation_labels=[],
         page=1,
         page_size=10,
-        branch_slug="feature-branch",
     )
 
     assert captured["collections"] == [
         (ontologies.rg_raw.RG_RAW_DB_NAME, ontologies.rg_raw.RG_RAW_COLLECTION_NAME),
         (
             ontologies.annotated.ANNOTATED_DB_NAME,
-            f"{ontologies.annotated.ANNOTATED_COLLECTION_NAME}__feature-branch",
+            "annotations__feature-branch",
         ),
     ]
