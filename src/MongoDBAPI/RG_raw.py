@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Any
+from typing import Optional, Any, Literal
 from bson import ObjectId
 from pydantic import BaseModel, Field, ConfigDict
 import sys
@@ -139,19 +139,31 @@ async def get_unannotated_regests_paginated(
             "items": [], "total": 0, "page": page, "page_size": page_size, "has_next": False
         }
 
-async def count_regests_by_fulltext(query: dict) -> Optional[int]:
+async def count_regests_by_fulltext(
+    context: Any,
+    query: dict,
+    regest_type: Literal["annotated", "raw", "ontology"] | None,
+) -> Optional[int]:
     """
-    Counts raw regests matching a fulltext search query.
+    Counts regest-text matches, optionally restricted to annotated or ontologized IDs.
 
     Args:
+        context: Branch context with annotation and ontology collection names.
         query (dict): The MongoDB Atlas Search query AST produced by query_to_mongodb.
+        regest_type: ``None`` or ``"raw"`` counts all raw regests; ``"annotated"``
+            and ``"ontology"`` restrict the count to IDs found in the matching
+            branch collection.
 
     Returns:
-        Optional[int]: The number of matching regests, or None if the query is empty,
-        the collection is unavailable, or the search fails.
+        The number of matching regests, or None if the query/type is invalid, a
+        required collection is unavailable, or the search fails.
     """
     if not query:
         logger.warning("Attempted to count Regest raw entries with empty fulltext query.")
+        return None
+
+    if regest_type not in (None, "annotated", "raw", "ontology"):
+        logger.warning("Unsupported regest type for fulltext count: %s", regest_type)
         return None
 
     collection = await get_collection(RG_RAW_DB_NAME, RG_RAW_COLLECTION_NAME)
@@ -164,21 +176,69 @@ async def count_regests_by_fulltext(query: dict) -> Optional[int]:
     try:
         search_query = query_to_mongodb(query)
 
-        count_pipeline = [
+        search_pipeline = [
             {
                 "$search": {
                     "index": "regest_raw_search",
                     **search_query,
                 }
             },
-            {"$count": "total"},
+            {"$project": {"_id": 0, "id": 1}},
         ]
 
-        count_cursor = await collection.aggregate(count_pipeline)
-        count_result = await count_cursor.to_list(length=None)
+        if regest_type in (None, "raw"):
+            count_pipeline = [
+                {
+                    "$search": {
+                        "index": "regest_raw_search",
+                        **search_query,
+                    }
+                },
+                {"$count": "total"},
+            ]
+            count_cursor = await collection.aggregate(count_pipeline)
+            count_result = await count_cursor.to_list(length=None)
+            total = count_result[0]["total"] if count_result else 0
+            logger.info(
+                "Fulltext regest count query returned %s matches (type=%s).",
+                total,
+                regest_type or "raw",
+            )
+            return total
 
-        total = count_result[0]["total"] if count_result else 0
-        logger.info(f"Fulltext regest count query returned {total} matches.")
+        raw_cursor = await collection.aggregate(search_pipeline)
+        raw_results = await raw_cursor.to_list(length=None)
+        if not raw_results:
+            logger.info("No fulltext regest matches found for query: %s", query)
+            return 0
+
+        if regest_type == "annotated":
+            scoped_collection_name = context.annotation_collection
+        else:
+            scoped_collection_name = context.ontology_collection
+
+        scoped_collection = await get_collection(RG_RAW_DB_NAME, scoped_collection_name)
+        if scoped_collection is None:
+            logger.error(
+                "Failed to get collection '%s' for %s regest count.",
+                scoped_collection_name,
+                regest_type,
+            )
+            return None
+
+        scoped_cursor = scoped_collection.find({}, {"regest_id": 1, "_id": 0})
+        scoped_regest_ids = {
+            document["regest_id"]
+            async for document in scoped_cursor
+            if document.get("regest_id") is not None
+        }
+        matching_regest_ids = {
+            result["id"]
+            for result in raw_results
+            if result.get("id") in scoped_regest_ids
+        }
+        total = len(matching_regest_ids)
+        logger.info("Fulltext %s regest count query returned %s matches.", regest_type, total)
         return total
     except Exception as e:
         logger.error(

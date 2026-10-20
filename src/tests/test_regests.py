@@ -1,6 +1,7 @@
 import os
 import pytest
 import pytest_asyncio
+from types import SimpleNamespace
 from datetime import datetime, timezone
 
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -95,7 +96,12 @@ def test_query_to_mongodb_fuzzy_and_compound():
 
 @pytest.mark.asyncio
 async def test_count_regests_by_fulltext_empty_query_returns_none():
-    assert await rg_raw.count_regests_by_fulltext({}) is None
+    assert (
+        await rg_raw.count_regests_by_fulltext(
+            SimpleNamespace(), {}, "raw"
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -124,7 +130,9 @@ async def test_count_regests_by_fulltext_returns_total_matches(monkeypatch):
     )
 
     result = await rg_raw.count_regests_by_fulltext(
-        {"type": "phrase", "value": "friedrich"}
+        SimpleNamespace(),
+        {"type": "phrase", "value": "friedrich"},
+        "raw",
     )
 
     assert result == 7
