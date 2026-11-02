@@ -715,7 +715,7 @@ async def get_mongo_ids_by_regest_id_raw(
         return []
 
 async def get_ontology_by_fulltext(
-    context: Any, query: dict, page: int, page_size: int
+    context: Any, query: dict, page: int, page_size: int, scoring_option: str,
 ) -> Optional[list[dict[str, Any]]]:
     """
     Retrieves ontology entries matching a fulltext search query.
@@ -852,6 +852,7 @@ async def get_regests_with_annotations(
     subentry_annotation_labels: list[str],
     page: int,
     page_size: int,
+    scoring_option: str,
 ) -> tuple[list[dict[str, Any]], int]:
     """
     Retrieves paginated raw regests and the total number of matching results.
@@ -1002,6 +1003,7 @@ async def get_ontologies_with_annotations(
     subentry_annotation_labels: list[str],
     page: int,
     page_size: int,
+    scoring_option: str,
 ) -> tuple[list[dict[str, Any]], int]:
     if not query:
         return [], 0

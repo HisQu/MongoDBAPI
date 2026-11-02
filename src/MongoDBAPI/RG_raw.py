@@ -247,7 +247,7 @@ async def count_regests_by_fulltext(
         )
         return None
 
-async def get_regests_by_fulltext(query: dict, page: int, page_size: int) -> Optional[list[dict[str, Any]]]:
+async def get_regests_by_fulltext(query: dict, page: int, page_size: int, scoring_option: str,) -> Optional[list[dict[str, Any]]]:
     """
     Retrieves raw regests matching a fulltext search query.
 
