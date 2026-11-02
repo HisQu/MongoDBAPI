@@ -1,4 +1,4 @@
-def query_to_mongodb(ast, path=None):
+def query_to_mongodb(ast, path=None, scoring_option=None):
     search_path = ["header", "subentries"] if path is None else path
     stack = [(ast, False)]
     results = {}
@@ -17,13 +17,14 @@ def query_to_mongodb(ast, path=None):
             node_type = node["type"]
 
             if node_type == "phrase":
-                results[node_id] = {
-                    "phrase": {
-                        "query": node["value"],
-                        "path": search_path,
-                        "score": {"function": {"constant": 1}}
-                    }
+                phrase = {
+                    "query": node["value"],
+                    "path": search_path,
                 }
+                if scoring_option == "constant":
+                    phrase["score"] = {"constant": {"value": 1}}
+
+                results[node_id] = {"phrase": phrase}
 
             elif node_type == "fuzzy":
                 results[node_id] = {
@@ -60,10 +61,13 @@ def query_to_mongodb(ast, path=None):
     return results[id(ast)]
 
 
-def list_to_mongodb(asts, path=None):
+def list_to_mongodb(asts, path=None, scoring_option=None):
     """Convert a list of query ASTs into a MongoDB AND compound query."""
     return {
         "compound": {
-            "must": [query_to_mongodb(ast, path=path) for ast in asts]
+            "must": [
+                query_to_mongodb(ast, path=path, scoring_option=scoring_option)
+                for ast in asts
+            ]
         }
     }

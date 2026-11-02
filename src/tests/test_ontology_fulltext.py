@@ -35,7 +35,11 @@ async def test_get_ontology_by_fulltext_returns_matches_and_score(monkeypatch):
     context = SimpleNamespace(ontology_collection="ontologies__test")
 
     result = await ontologies.get_ontology_by_fulltext(
-        context, {"type": "phrase", "value": "Test"}, page=2, page_size=10
+        context,
+        {"type": "phrase", "value": "Test"},
+        page=2,
+        page_size=10,
+        scoring_option="constant",
     )
 
     assert result == expected_results
@@ -49,7 +53,7 @@ async def test_get_ontology_by_fulltext_returns_matches_and_score(monkeypatch):
             "phrase": {
                 "query": "Test",
                 "path": ["ontology_name", "explanation", "abox", "tbox"],
-                "score": {"function": {"constant": 1}},
+                "score": {"constant": {"value": 1}},
             },
         }
     }
@@ -110,7 +114,6 @@ async def test_count_ontology_by_fulltext_returns_total(monkeypatch):
                 "phrase": {
                     "query": "Test",
                     "path": ["ontology_name", "explanation", "abox", "tbox"],
-                    "score": {"function": {"constant": 1}},
                 },
             }
         },

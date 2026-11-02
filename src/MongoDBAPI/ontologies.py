@@ -753,7 +753,9 @@ async def get_ontology_by_fulltext(
 
     try:
         search_query = query_to_mongodb(
-            query, path=["ontology_name", "explanation", "abox", "tbox"]
+            query,
+            path=["ontology_name", "explanation", "abox", "tbox"],
+            scoring_option=scoring_option,
         )
         offset = (page - 1) * page_size
 
@@ -885,7 +887,9 @@ async def get_regests_with_annotations(
         return [], 0
 
     try:
-        search_query = rg_raw.query_to_mongodb(query)
+        search_query = rg_raw.query_to_mongodb(
+            query, scoring_option=scoring_option
+        )
 
         pipeline = [
             {
@@ -919,6 +923,7 @@ async def get_regests_with_annotations(
                         for label in header_annotation_labels
                     ],
                     path=["header_entities.type"],
+                    scoring_option=scoring_option,
                 )["compound"]["must"]
             )
         if subentry_annotation_labels:
@@ -929,6 +934,7 @@ async def get_regests_with_annotations(
                         for label in subentry_annotation_labels
                     ],
                     path=["subentry_entities.type"],
+                    scoring_option=scoring_option,
                 )["compound"]["must"]
             )
         label_results = []
@@ -1028,7 +1034,9 @@ async def get_ontologies_with_annotations(
             return [], 0
 
         ontology_query = query_to_mongodb(
-            query, path=["ontology_name", "explanation", "abox", "tbox"]
+            query,
+            path=["ontology_name", "explanation", "abox", "tbox"],
+            scoring_option=scoring_option,
         )
         ontology_cursor = await ontology_collection.aggregate(
             [
@@ -1061,6 +1069,7 @@ async def get_ontologies_with_annotations(
                         for label in header_annotation_labels
                     ],
                     path=["header_entities.type"],
+                    scoring_option=scoring_option,
                 )["compound"]["must"]
             )
         if subentry_annotation_labels:
@@ -1071,6 +1080,7 @@ async def get_ontologies_with_annotations(
                         for label in subentry_annotation_labels
                     ],
                     path=["subentry_entities.type"],
+                    scoring_option=scoring_option,
                 )["compound"]["must"]
             )
 

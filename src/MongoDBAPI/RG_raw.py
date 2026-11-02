@@ -279,7 +279,7 @@ async def get_regests_by_fulltext(query: dict, page: int, page_size: int, scorin
         return None
 
     try:
-        search_query = query_to_mongodb(query)
+        search_query = query_to_mongodb(query, scoring_option=scoring_option)
         offset = (page - 1) * page_size
 
         pipeline = [

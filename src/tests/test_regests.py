@@ -36,9 +36,28 @@ def test_query_to_mongodb_phrase():
         "phrase": {
             "query": "friedrich",
             "path": ["header", "subentries"],
-            "score": {"function": {"constant": 1}},
         }
     }
+
+
+def test_query_to_mongodb_phrase_constant_scoring():
+    ast = {"type": "phrase", "value": "friedrich"}
+
+    assert rg_raw.query_to_mongodb(ast, scoring_option="constant") == {
+        "phrase": {
+            "query": "friedrich",
+            "path": ["header", "subentries"],
+            "score": {"constant": {"value": 1}},
+        }
+    }
+
+
+def test_query_to_mongodb_phrase_omits_nonconstant_scoring():
+    ast = {"type": "phrase", "value": "friedrich"}
+
+    assert "score" not in rg_raw.query_to_mongodb(
+        ast, scoring_option="boost"
+    )["phrase"]
 
 
 def test_query_to_mongodb_fuzzy_and_compound():
@@ -65,7 +84,6 @@ def test_query_to_mongodb_fuzzy_and_compound():
                     "phrase": {
                         "query": "erhard",
                         "path": ["header", "subentries"],
-                        "score": {"function": {"constant": 1}},
                     }
                 },
                 {
@@ -75,7 +93,6 @@ def test_query_to_mongodb_fuzzy_and_compound():
                                 "phrase": {
                                     "query": "ulm",
                                     "path": ["header", "subentries"],
-                                    "score": {"function": {"constant": 1}},
                                 }
                             },
                             {
