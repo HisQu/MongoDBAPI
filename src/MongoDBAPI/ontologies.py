@@ -860,6 +860,7 @@ async def get_regests_with_annotations(
     Retrieves paginated raw regests and the total number of matching results.
 
     Searches annotation labels in the branch-specific collection from ``context``.
+    When labels are provided, their regest IDs filter the raw-regest Atlas Search.
     If ``query`` is empty, at least one annotation label is required and only the
     annotation label search is performed.
 
@@ -907,43 +908,6 @@ async def get_regests_with_annotations(
                 )["compound"]["must"]
             )
 
-        fulltext_results = []
-        if query:
-            collection = await get_collection(
-                rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
-            )
-            if collection is None:
-                logger.error(
-                    f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
-                    "for fulltext retrieval."
-                )
-                return [], 0
-
-            search_query = rg_raw.query_to_mongodb(
-                query, scoring_option=scoring_option
-            )
-            pipeline = [
-                {
-                    "$search": {
-                        "index": "regest_raw_search",
-                        **search_query,
-                    }
-                },
-                {
-                    "$project": {
-                        "_id": 0,
-                        "id": 1,
-                        "score": {"$meta": "searchScore"},
-                    }
-                },
-            ]
-            cursor = await collection.aggregate(pipeline)
-            fulltext_results = await cursor.to_list(length=None)
-
-            if not fulltext_results:
-                logger.info("No fulltext regest matches found for query: %s", query)
-                return [], 0
-
         label_results = []
         if label_queries:
             annotation_collection = await get_collection(
@@ -986,6 +950,62 @@ async def get_regests_with_annotations(
             label_scores[regest_id] = max(
                 label_scores.get(regest_id, label_score), label_score
             )
+
+        fulltext_results = []
+        if query:
+            if label_queries and not label_scores:
+                logger.info("No regests match the requested annotation labels.")
+                return [], 0
+
+            collection = await get_collection(
+                rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
+            )
+            if collection is None:
+                logger.error(
+                    f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
+                    "for fulltext retrieval."
+                )
+                return [], 0
+
+            search_query = rg_raw.query_to_mongodb(
+                query, scoring_option=scoring_option
+            )
+            if label_queries:
+                search_query = {
+                    "compound": {
+                        "must": [search_query],
+                        "filter": [
+                            {
+                                "in": {
+                                    "path": "id",
+                                    "value": sorted(label_scores),
+                                }
+                            }
+                        ],
+                    }
+                }
+
+            pipeline = [
+                {
+                    "$search": {
+                        "index": "regest_raw_search",
+                        **search_query,
+                    }
+                },
+                {
+                    "$project": {
+                        "_id": 0,
+                        "id": 1,
+                        "score": {"$meta": "searchScore"},
+                    }
+                },
+            ]
+            cursor = await collection.aggregate(pipeline)
+            fulltext_results = await cursor.to_list(length=None)
+
+            if not fulltext_results:
+                logger.info("No fulltext regest matches found for query: %s", query)
+                return [], 0
 
         combined_results = []
         if query:
