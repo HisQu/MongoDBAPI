@@ -150,6 +150,52 @@ async def test_get_regests_with_annotations_empty_query_skips_database(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_get_regests_with_annotations_empty_query_searches_only_labels(
+    monkeypatch,
+):
+    captured = {"collections": [], "pipeline": None}
+
+    class DummyCursor:
+        async def to_list(self, length=None):
+            return [
+                {"regest_id": "REG-001", "score": 2.5},
+                {"regest_id": "REG-002", "score": 1.5},
+                {"regest_id": "REG-001", "score": 3.0},
+            ]
+
+    class DummyCollection:
+        async def aggregate(self, pipeline):
+            captured["pipeline"] = pipeline
+            return DummyCursor()
+
+    async def fake_get_collection(db_name, collection_name):
+        captured["collections"].append((db_name, collection_name))
+        return DummyCollection()
+
+    monkeypatch.setattr(ontologies, "get_collection", fake_get_collection)
+
+    data, total = await ontologies.get_regests_with_annotations(
+        SimpleNamespace(annotation_collection="annotations__main"),
+        {},
+        header_annotation_labels=["person"],
+        subentry_annotation_labels=[],
+        page=1,
+        page_size=10,
+        scoring_option="constant",
+    )
+
+    assert data == [
+        {"id": "REG-001", "score": 3.0},
+        {"id": "REG-002", "score": 1.5},
+    ]
+    assert total == 2
+    assert captured["collections"] == [
+        (ontologies.annotated.ANNOTATED_DB_NAME, "annotations__main")
+    ]
+    assert captured["pipeline"][0]["$search"]["index"] == "annotation_label_search"
+
+
+@pytest.mark.asyncio
 async def test_get_regests_with_annotations_uses_context_collection(
     monkeypatch,
 ):

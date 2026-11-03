@@ -860,11 +860,16 @@ async def get_regests_with_annotations(
     Retrieves paginated raw regests and the total number of matching results.
 
     Searches annotation labels in the branch-specific collection from ``context``.
+    If ``query`` is empty, at least one annotation label is required and only the
+    annotation label search is performed.
 
     Returns:
         A tuple of the current page's results and the total number of combined matches.
     """
-    if not query:
+    has_annotation_labels = bool(
+        header_annotation_labels or subentry_annotation_labels
+    )
+    if not query and not has_annotation_labels:
         logger.warning(
             "Attempted to get Regest entries with annotations using an empty fulltext query."
         )
@@ -876,44 +881,8 @@ async def get_regests_with_annotations(
             f"values: page={page}, page_size={page_size}."
         )
         return [], 0
-    collection = await get_collection(
-        rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
-    )
-    if collection is None:
-        logger.error(
-            f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
-            "for fulltext retrieval."
-        )
-        return [], 0
 
     try:
-        search_query = rg_raw.query_to_mongodb(
-            query, scoring_option=scoring_option
-        )
-
-        pipeline = [
-            {
-                "$search": {
-                    "index": "regest_raw_search",
-                    **search_query,
-                }
-            },
-            {
-                "$project": {
-                    "_id": 0,
-                    "id": 1,
-                    "score": {"$meta": "searchScore"},
-                }
-            },
-        ]
-
-        cursor = await collection.aggregate(pipeline)
-        fulltext_results = await cursor.to_list(length=None)
-
-        if not fulltext_results:
-            logger.info("No fulltext regest matches found for query: %s", query)
-            return [], 0
-
         label_queries = []
         if header_annotation_labels:
             label_queries.extend(
@@ -937,6 +906,44 @@ async def get_regests_with_annotations(
                     scoring_option=scoring_option,
                 )["compound"]["must"]
             )
+
+        fulltext_results = []
+        if query:
+            collection = await get_collection(
+                rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
+            )
+            if collection is None:
+                logger.error(
+                    f"Failed to get collection '{rg_raw.RG_RAW_COLLECTION_NAME}' "
+                    "for fulltext retrieval."
+                )
+                return [], 0
+
+            search_query = rg_raw.query_to_mongodb(
+                query, scoring_option=scoring_option
+            )
+            pipeline = [
+                {
+                    "$search": {
+                        "index": "regest_raw_search",
+                        **search_query,
+                    }
+                },
+                {
+                    "$project": {
+                        "_id": 0,
+                        "id": 1,
+                        "score": {"$meta": "searchScore"},
+                    }
+                },
+            ]
+            cursor = await collection.aggregate(pipeline)
+            fulltext_results = await cursor.to_list(length=None)
+
+            if not fulltext_results:
+                logger.info("No fulltext regest matches found for query: %s", query)
+                return [], 0
+
         label_results = []
         if label_queries:
             annotation_collection = await get_collection(
@@ -981,15 +988,21 @@ async def get_regests_with_annotations(
             )
 
         combined_results = []
-        for fulltext_result in fulltext_results:
-            regest_id = fulltext_result["id"]
-            if not label_queries:
-                combined_results.append(dict(fulltext_result))
-            elif regest_id in label_scores:
-                combined_result = dict(fulltext_result)
-                # Transitional scoring: sum the full-text and annotation scores.
-                combined_result["score"] += label_scores[regest_id]
-                combined_results.append(combined_result)
+        if query:
+            for fulltext_result in fulltext_results:
+                regest_id = fulltext_result["id"]
+                if not label_queries:
+                    combined_results.append(dict(fulltext_result))
+                elif regest_id in label_scores:
+                    combined_result = dict(fulltext_result)
+                    # Transitional scoring: sum the full-text and annotation scores.
+                    combined_result["score"] += label_scores[regest_id]
+                    combined_results.append(combined_result)
+        else:
+            combined_results = [
+                {"id": regest_id, "score": score}
+                for regest_id, score in label_scores.items()
+            ]
 
         total = len(combined_results)
         offset = (page - 1) * page_size
@@ -1011,7 +1024,10 @@ async def get_ontologies_with_annotations(
     page_size: int,
     scoring_option: str,
 ) -> tuple[list[dict[str, Any]], int]:
-    if not query:
+    has_annotation_labels = bool(
+        header_annotation_labels or subentry_annotation_labels
+    )
+    if not query and not has_annotation_labels:
         return [], 0
     if page < 1 or page_size < 1:
         logger.warning(
@@ -1023,43 +1039,6 @@ async def get_ontologies_with_annotations(
         return [], 0
 
     try:
-        ontology_collection = await get_collection(
-            ONTOLOGY_DB_NAME, context.ontology_collection
-        )
-        if ontology_collection is None:
-            logger.error(
-                "Failed to get collection '%s' for fulltext retrieval.",
-                context.ontology_collection,
-            )
-            return [], 0
-
-        ontology_query = query_to_mongodb(
-            query,
-            path=["ontology_name", "explanation", "abox", "tbox"],
-            scoring_option=scoring_option,
-        )
-        ontology_cursor = await ontology_collection.aggregate(
-            [
-                {
-                    "$search": {
-                        "index": "ontology_search",
-                        **ontology_query,
-                    }
-                },
-                {
-                    "$project": {
-                        "_id": 0,
-                        "regest_id": 1,
-                        "score": {"$meta": "searchScore"},
-                    }
-                },
-            ]
-        )
-        ontology_results = await ontology_cursor.to_list(length=None)
-        if not ontology_results:
-            logger.info("No fulltext ontology matches found for query: %s", query)
-            return [], 0
-
         label_queries = []
         if header_annotation_labels:
             label_queries.extend(
@@ -1083,6 +1062,45 @@ async def get_ontologies_with_annotations(
                     scoring_option=scoring_option,
                 )["compound"]["must"]
             )
+
+        ontology_results = []
+        if query:
+            ontology_collection = await get_collection(
+                ONTOLOGY_DB_NAME, context.ontology_collection
+            )
+            if ontology_collection is None:
+                logger.error(
+                    "Failed to get collection '%s' for fulltext retrieval.",
+                    context.ontology_collection,
+                )
+                return [], 0
+
+            ontology_query = query_to_mongodb(
+                query,
+                path=["ontology_name", "explanation", "abox", "tbox"],
+                scoring_option=scoring_option,
+            )
+            ontology_cursor = await ontology_collection.aggregate(
+                [
+                    {
+                        "$search": {
+                            "index": "ontology_search",
+                            **ontology_query,
+                        }
+                    },
+                    {
+                        "$project": {
+                            "_id": 0,
+                            "regest_id": 1,
+                            "score": {"$meta": "searchScore"},
+                        }
+                    },
+                ]
+            )
+            ontology_results = await ontology_cursor.to_list(length=None)
+            if not ontology_results:
+                logger.info("No fulltext ontology matches found for query: %s", query)
+                return [], 0
 
         annotation_scores: dict[str, float] = {}
         if label_queries:
@@ -1126,15 +1144,21 @@ async def get_ontologies_with_annotations(
             logger.info("Annotation label search returned %s matches.", len(annotation_results))
 
         combined_results = []
-        for ontology_result in ontology_results:
-            regest_id = ontology_result.get("regest_id")
-            if not label_queries:
-                combined_results.append(dict(ontology_result))
-            elif regest_id in annotation_scores:
-                combined_result = dict(ontology_result)
-                # Transitional scoring: sum the ontology and annotation scores.
-                combined_result["score"] += annotation_scores[regest_id]
-                combined_results.append(combined_result)
+        if query:
+            for ontology_result in ontology_results:
+                regest_id = ontology_result.get("regest_id")
+                if not label_queries:
+                    combined_results.append(dict(ontology_result))
+                elif regest_id in annotation_scores:
+                    combined_result = dict(ontology_result)
+                    # Transitional scoring: sum the ontology and annotation scores.
+                    combined_result["score"] += annotation_scores[regest_id]
+                    combined_results.append(combined_result)
+        else:
+            combined_results = [
+                {"regest_id": regest_id, "score": score}
+                for regest_id, score in annotation_scores.items()
+            ]
 
         total = len(combined_results)
         offset = (page - 1) * page_size
