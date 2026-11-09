@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Optional, Any, Union
 from bson import ObjectId
@@ -1034,6 +1035,206 @@ async def get_regests_with_annotations(
             exc_info=True,
         )
         return [], 0
+
+
+async def specific_annotation_search(
+    context: Any,
+    query: dict | None,
+    header_labels: list[str],
+    header_values: list[str],
+    subentry_labels: list[str],
+    subentry_values: list[str],
+    page: int,
+    page_size: int,
+    scoring_option: str = "constant",
+) -> tuple[list[dict[str, Any]], int]:
+    """Search annotation labels and values, then optionally filter by regest text."""
+    has_header_annotations = bool(header_labels or header_values)
+    has_subentry_annotations = bool(subentry_labels or subentry_values)
+    has_annotation_filters = has_header_annotations or has_subentry_annotations
+
+    if not query and not has_annotation_filters:
+        logger.warning(
+            "Attempted specific annotation search without a query or annotation filters."
+        )
+        return [], 0
+
+    if page < 1 or page_size < 1:
+        logger.warning(
+            "Attempted specific annotation search using invalid pagination values: "
+            "page=%s, page_size=%s.",
+            page,
+            page_size,
+        )
+        return [], 0
+
+    if len(header_labels) != len(header_values) or len(subentry_labels) != len(
+        subentry_values
+    ):
+        logger.warning(
+            "Specific annotation search requires one value for each header and "
+            "subentry label."
+        )
+        return [], 0
+
+    try:
+        annotation_queries = []
+        annotation_match_queries = []
+        for labels, values, path in (
+            (header_labels, header_values, "header_entities"),
+            (subentry_labels, subentry_values, "subentry_entities"),
+        ):
+            for label, value in zip(labels, values):
+                annotation_queries.extend(
+                    list_to_mongodb(
+                        [{"type": "phrase", "value": label}],
+                        path=[f"{path}.type"],
+                        scoring_option=scoring_option,
+                    )["compound"]["must"]
+                )
+                annotation_queries.extend(
+                    list_to_mongodb(
+                        [{"type": "phrase", "value": value}],
+                        path=[f"{path}.value"],
+                        scoring_option=scoring_option,
+                    )["compound"]["must"]
+                )
+                annotation_match_queries.append(
+                    {
+                        path: {
+                            "$elemMatch": {
+                                "type": {
+                                    "$regex": re.escape(label),
+                                    "$options": "i",
+                                },
+                                "value": {
+                                    "$regex": re.escape(value),
+                                    "$options": "i",
+                                },
+                            }
+                        }
+                    }
+                )
+
+        annotation_scores: dict[str, float] = {}
+        if annotation_queries:
+            annotation_collection = await get_collection(
+                annotated.ANNOTATED_DB_NAME, context.annotation_collection
+            )
+            if annotation_collection is None:
+                logger.error(
+                    "Failed to get collection '%s' for specific annotation search.",
+                    context.annotation_collection,
+                )
+                return [], 0
+
+            annotation_cursor = await annotation_collection.aggregate(
+                [
+                    {
+                        "$search": {
+                            "index": "annotation_label_search",
+                            "compound": {"must": annotation_queries},
+                        }
+                    },
+                    {"$match": {"$and": annotation_match_queries}},
+                    {
+                        "$project": {
+                            "_id": 0,
+                            "regest_id": 1,
+                            "score": {"$meta": "searchScore"},
+                        }
+                    },
+                ]
+            )
+            annotation_results = await annotation_cursor.to_list(length=None)
+            for annotation_result in annotation_results:
+                regest_id = annotation_result.get("regest_id")
+                if regest_id is None:
+                    continue
+                score = annotation_result["score"]
+                annotation_scores[regest_id] = max(
+                    annotation_scores.get(regest_id, score), score
+                )
+
+        fulltext_results = []
+        if query:
+            if annotation_queries and not annotation_scores:
+                logger.info("No regests match the requested specific annotations.")
+                return [], 0
+
+            collection = await get_collection(
+                rg_raw.RG_RAW_DB_NAME, rg_raw.RG_RAW_COLLECTION_NAME
+            )
+            if collection is None:
+                logger.error(
+                    "Failed to get collection '%s' for fulltext retrieval.",
+                    rg_raw.RG_RAW_COLLECTION_NAME,
+                )
+                return [], 0
+
+            search_query = rg_raw.query_to_mongodb(query, scoring_option=scoring_option)
+            if annotation_queries:
+                search_query = {
+                    "compound": {
+                        "must": [search_query],
+                        "filter": [
+                            {
+                                "in": {
+                                    "path": "id",
+                                    "value": sorted(annotation_scores),
+                                }
+                            }
+                        ],
+                    }
+                }
+
+            raw_cursor = await collection.aggregate(
+                [
+                    {
+                        "$search": {
+                            "index": "regest_raw_search",
+                            **search_query,
+                        }
+                    },
+                    {
+                        "$project": {
+                            "_id": 0,
+                            "id": 1,
+                            "score": {"$meta": "searchScore"},
+                        }
+                    },
+                ]
+            )
+            fulltext_results = await raw_cursor.to_list(length=None)
+
+        if query:
+            combined_results = []
+            for fulltext_result in fulltext_results:
+                regest_id = fulltext_result["id"]
+                combined_result = dict(fulltext_result)
+                if annotation_queries:
+                    if regest_id not in annotation_scores:
+                        continue
+                    combined_result["score"] += annotation_scores[regest_id]
+                combined_results.append(combined_result)
+        else:
+            combined_results = [
+                {"id": regest_id, "score": score}
+                for regest_id, score in annotation_scores.items()
+            ]
+
+        total = len(combined_results)
+        offset = (page - 1) * page_size
+        return combined_results[offset : offset + page_size], total
+    except Exception as e:
+        logger.error(
+            "Error retrieving regests with specific annotations for query '%s': %s",
+            query,
+            e,
+            exc_info=True,
+        )
+        return [], 0
+
 
 async def get_ontologies_with_annotations(
     context: Any,
