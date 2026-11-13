@@ -1,5 +1,13 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 def query_to_mongodb(ast, path=None, scoring_option=None):
     search_path = ["header", "subentries"] if path is None else path
+    exact_path = [{"value": item, "multi": "exact"} for item in search_path]
+    use_partial_text = path is None
+
     stack = [(ast, False)]
     results = {}
 
@@ -16,26 +24,50 @@ def query_to_mongodb(ast, path=None, scoring_option=None):
         else:
             node_type = node["type"]
 
-            if node_type == "phrase":
+            if node_type == "phrase" or (
+                node_type == "text" and not use_partial_text
+            ):
                 phrase = {
                     "query": node["value"],
-                    "path": search_path,
+                    "path": exact_path,
+                    "slop": 0
                 }
+
                 if scoring_option == "constant":
-                    phrase["score"] = {"constant": {"value": 1}}
+                    phrase["score"] = {
+                        "constant": {"value": 1}
+                    }
 
                 results[node_id] = {"phrase": phrase}
 
+            elif node_type == "text":
+                text = {
+                    "query": node["value"],
+                    "path": search_path,
+                }
+
+                if scoring_option == "constant":
+                    text["score"] = {
+                        "constant": {"value": 1}
+                    }
+
+                results[node_id] = {"text": text}
+
             elif node_type == "fuzzy":
-                results[node_id] = {
-                    "text": {
-                        "query": node["value"],
-                        "path": search_path,
-                        "fuzzy": {
-                            "maxEdits": node["distance"]
-                        },
+                fuzzy = {
+                    "query": node["value"],
+                    "path": exact_path,
+                    "fuzzy": {
+                        "maxEdits": node["distance"]
                     }
                 }
+
+                if scoring_option == "constant":
+                    fuzzy["score"] = {
+                        "constant": {"value": 1}
+                    }
+
+                results[node_id] = {"text": fuzzy}
 
             elif node_type == "and":
                 results[node_id] = {
@@ -66,7 +98,11 @@ def list_to_mongodb(asts, path=None, scoring_option=None):
     return {
         "compound": {
             "must": [
-                query_to_mongodb(ast, path=path, scoring_option=scoring_option)
+                query_to_mongodb(
+                    ast,
+                    path=path,
+                    scoring_option=scoring_option,
+                )
                 for ast in asts
             ]
         }

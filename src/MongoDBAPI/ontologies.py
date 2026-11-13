@@ -823,7 +823,8 @@ async def count_ontology_by_fulltext(context: Any, query: dict) -> Optional[int]
 
     try:
         search_query = query_to_mongodb(
-            query, path=["ontology_name", "explanation", "abox", "tbox"]
+            query,
+            path=["ontology_name", "explanation", "abox", "tbox"],
         )
         count_pipeline = [
             {
@@ -969,7 +970,9 @@ async def get_regests_with_annotations(
                 return [], 0
 
             search_query = rg_raw.query_to_mongodb(
-                query, scoring_option=scoring_option
+                query,
+                path=["header", "subentries"],
+                scoring_option=scoring_option,
             )
             if label_queries:
                 search_query = {
@@ -1172,7 +1175,11 @@ async def specific_annotation_search(
                 )
                 return [], 0
 
-            search_query = rg_raw.query_to_mongodb(query, scoring_option=scoring_option)
+            search_query = rg_raw.query_to_mongodb(
+                query,
+                path=["header", "subentries"],
+                scoring_option=scoring_option,
+            )
             if annotation_queries:
                 search_query = {
                     "compound": {
