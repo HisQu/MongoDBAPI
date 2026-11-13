@@ -60,6 +60,49 @@ def test_query_to_mongodb_phrase_omits_nonconstant_scoring():
     )["phrase"]
 
 
+def test_query_to_mongodb_text_uses_partial_search_paths():
+    ast = {"type": "text", "value": "fried"}
+
+    assert rg_raw.query_to_mongodb(ast) == {
+        "text": {
+            "query": "fried",
+            "path": ["header", "subentries"],
+        }
+    }
+
+
+def test_query_to_mongodb_text_converts_custom_paths_and_scores():
+    ast = {"type": "text", "value": "fried"}
+
+    assert rg_raw.query_to_mongodb(
+        ast, path=["header_entities.type"], scoring_option="constant"
+    ) == {
+        "phrase": {
+            "query": "fried",
+            "path": [{"value": "header_entities.type", "multi": "exact"}],
+            "slop": 0,
+            "score": {"constant": {"value": 1}},
+        }
+    }
+
+
+def test_query_to_mongodb_text_is_exact_when_path_is_explicit():
+    ast = {"type": "text", "value": "fried"}
+
+    assert rg_raw.query_to_mongodb(
+        ast, path=["header", "subentries"]
+    ) == {
+        "phrase": {
+            "query": "fried",
+            "path": [
+                {"value": "header", "multi": "exact"},
+                {"value": "subentries", "multi": "exact"},
+            ],
+            "slop": 0,
+        }
+    }
+
+
 def test_query_to_mongodb_fuzzy_and_compound():
     ast = {
         "type": "and",
@@ -138,17 +181,9 @@ async def test_count_regests_by_fulltext_returns_total_matches(monkeypatch):
         return DummyCollection()
 
     monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
-    monkeypatch.setattr(
-        rg_raw,
-        "query_to_mongodb",
-        lambda query: {
-            "text": {"query": query["value"], "path": ["header", "subentries"]}
-        },
-    )
-
     result = await rg_raw.count_regests_by_fulltext(
         SimpleNamespace(),
-        {"type": "phrase", "value": "friedrich"},
+        {"type": "text", "value": "friedrich"},
         "raw",
     )
 
@@ -187,16 +222,11 @@ async def test_get_regests_by_fulltext_returns_matches_and_score(monkeypatch):
         return DummyCollection()
 
     monkeypatch.setattr(rg_raw, "get_collection", fake_get_collection)
-    monkeypatch.setattr(
-        rg_raw,
-        "query_to_mongodb",
-        lambda query: {
-            "text": {"query": query["value"], "path": ["header", "subentries"]}
-        },
-    )
-
     result = await rg_raw.get_regests_by_fulltext(
-        {"type": "phrase", "value": "friedrich"}, page=2, page_size=10
+        {"type": "text", "value": "friedrich"},
+        page=2,
+        page_size=10,
+        scoring_option=None,
     )
 
     assert result == [

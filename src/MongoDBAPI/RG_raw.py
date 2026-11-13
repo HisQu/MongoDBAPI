@@ -174,7 +174,10 @@ async def count_regests_by_fulltext(
         return None
 
     try:
-        search_query = query_to_mongodb(query)
+        search_query = query_to_mongodb(
+            query,
+            path=None if regest_type in (None, "raw") else ["header", "subentries"],
+        )
 
         search_pipeline = [
             {
@@ -279,7 +282,12 @@ async def get_regests_by_fulltext(query: dict, page: int, page_size: int, scorin
         return None
 
     try:
-        search_query = query_to_mongodb(query, scoring_option=scoring_option)
+        search_query = query_to_mongodb(
+            query, path=None, scoring_option=scoring_option
+        )
+
+        logger.info("DEBUG: %s", search_query)
+
         offset = (page - 1) * page_size
 
         pipeline = [
