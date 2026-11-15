@@ -3,10 +3,16 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def query_to_mongodb(ast, path=None, scoring_option=None):
-    search_path = ["header", "subentries"] if path is None else path
-    exact_path = [{"value": item, "multi": "exact"} for item in search_path]
-    use_partial_text = path is None
+def query_to_mongodb(ast, path, exact_analyzer, partial_words=False, scoring_option=None):
+    """Convert a query AST into a MongoDB Search operator.
+
+    path: the fields to search. exact_analyzer: the name of the index's
+    multi analyzer for exact words. partial_words: bare words (text nodes)
+    search the fields' own analyzer instead of exact words.
+    """
+    search_path = path
+    exact_path = [{"value": item, "multi": exact_analyzer} for item in search_path]
+    use_partial_text = partial_words
 
     stack = [(ast, False)]
     results = {}
@@ -93,7 +99,7 @@ def query_to_mongodb(ast, path=None, scoring_option=None):
     return results[id(ast)]
 
 
-def list_to_mongodb(asts, path=None, scoring_option=None):
+def list_to_mongodb(asts, path, exact_analyzer, partial_words=False, scoring_option=None):
     """Convert a list of query ASTs into a MongoDB AND compound query."""
     return {
         "compound": {
@@ -101,6 +107,8 @@ def list_to_mongodb(asts, path=None, scoring_option=None):
                 query_to_mongodb(
                     ast,
                     path=path,
+                    exact_analyzer=exact_analyzer,
+                    partial_words=partial_words,
                     scoring_option=scoring_option,
                 )
                 for ast in asts
