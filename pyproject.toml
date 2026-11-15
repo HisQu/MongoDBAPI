@@ -19,6 +19,7 @@ dependencies = [
     "email-validator",
     "pytest-asyncio",
     "motor",
+    "mongodbapi-search",
 ]
 
 [project.urls]
@@ -27,6 +28,9 @@ Repository = "https://github.com/HisQu/MongoDBAPI"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.uv.sources]
+mongodbapi-search = { path = "mongodbapi-search", editable = true }
 
 [tool.setuptools.dynamic]
 version = { file = ["VERSION.txt"] }
