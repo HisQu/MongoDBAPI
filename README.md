@@ -179,9 +179,11 @@ lowercase letters, numbers, hyphens, and underscores.
 
 3. **Install the package in development mode:**
    ```bash
-   pip install -e .
+   pip install -e ./mongodbapi-search -e .
    ```
    The `-e` flag installs the package in "editable" mode, perfect for development.
+   [`mongodbapi-search`](mongodbapi-search/README.md) is the search language, a small package of
+   its own; its tests need no database.
 
 4. **Set up environment variables:**
    Create a `.env` file in the project root:
