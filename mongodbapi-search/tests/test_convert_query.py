@@ -1,6 +1,10 @@
-from mongodbapi_search.convert_query import query_to_mongodb
+from mongodbapi_search.convert_query import list_to_mongodb, query_to_mongodb
 
 PATH = ["header", "subentries"]
+EXACT_PATH = [
+    {"value": "header", "multi": "exact"},
+    {"value": "subentries", "multi": "exact"},
+]
 
 
 def test_query_to_mongodb_phrase():
@@ -9,7 +13,8 @@ def test_query_to_mongodb_phrase():
     assert query_to_mongodb(ast, path=PATH, exact_analyzer="exact") == {
         "phrase": {
             "query": "friedrich",
-            "path": ["header", "subentries"],
+            "path": EXACT_PATH,
+            "slop": 0,
         }
     }
 
@@ -20,7 +25,8 @@ def test_query_to_mongodb_phrase_constant_scoring():
     assert query_to_mongodb(ast, path=PATH, exact_analyzer="exact", scoring_option="constant") == {
         "phrase": {
             "query": "friedrich",
-            "path": ["header", "subentries"],
+            "path": EXACT_PATH,
+            "slop": 0,
             "score": {"constant": {"value": 1}},
         }
     }
@@ -57,7 +63,8 @@ def test_query_to_mongodb_fuzzy_and_compound():
                 {
                     "phrase": {
                         "query": "erhard",
-                        "path": ["header", "subentries"],
+                        "path": EXACT_PATH,
+                        "slop": 0,
                     }
                 },
                 {
@@ -66,13 +73,14 @@ def test_query_to_mongodb_fuzzy_and_compound():
                             {
                                 "phrase": {
                                     "query": "ulm",
-                                    "path": ["header", "subentries"],
+                                    "path": EXACT_PATH,
+                                    "slop": 0,
                                 }
                             },
                             {
                                 "text": {
                                     "query": "wien",
-                                    "path": ["header", "subentries"],
+                                    "path": EXACT_PATH,
                                     "fuzzy": {"maxEdits": 1},
                                 }
                             },
@@ -80,6 +88,69 @@ def test_query_to_mongodb_fuzzy_and_compound():
                         "minimumShouldMatch": 1,
                     }
                 },
+            ]
+        }
+    }
+
+
+def test_query_to_mongodb_uses_the_given_exact_analyzer():
+    ast = {"type": "phrase", "value": "friedrich"}
+
+    assert query_to_mongodb(ast, path=["title"], exact_analyzer="verbatim") == {
+        "phrase": {
+            "query": "friedrich",
+            "path": [{"value": "title", "multi": "verbatim"}],
+            "slop": 0,
+        }
+    }
+
+
+def test_query_to_mongodb_text_with_partial_words_uses_the_fields_analyzer():
+    ast = {"type": "text", "value": "fried"}
+
+    assert query_to_mongodb(
+        ast, path=PATH, exact_analyzer="exact", partial_words=True
+    ) == {
+        "text": {
+            "query": "fried",
+            "path": ["header", "subentries"],
+        }
+    }
+
+
+def test_query_to_mongodb_text_without_partial_words_is_an_exact_phrase():
+    ast = {"type": "text", "value": "fried"}
+
+    assert query_to_mongodb(ast, path=PATH, exact_analyzer="exact") == {
+        "phrase": {
+            "query": "fried",
+            "path": EXACT_PATH,
+            "slop": 0,
+        }
+    }
+
+
+def test_list_to_mongodb_requires_every_query():
+    asts = [
+        {"type": "phrase", "value": "Person"},
+        {"type": "text", "value": "Place"},
+    ]
+
+    assert list_to_mongodb(
+        asts, path=["header_entities.type"], exact_analyzer="exact"
+    ) == {
+        "compound": {
+            "must": [
+                {
+                    "phrase": {
+                        "query": label,
+                        "path": [
+                            {"value": "header_entities.type", "multi": "exact"}
+                        ],
+                        "slop": 0,
+                    }
+                }
+                for label in ["Person", "Place"]
             ]
         }
     }

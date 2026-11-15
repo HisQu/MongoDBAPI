@@ -8,7 +8,10 @@ import MongoDBAPI.ontologies as ontologies
 def test_query_to_mongodb_keeps_regest_paths_as_default():
     assert ontologies.query_to_mongodb(
         {"type": "phrase", "value": "test"}
-    )["phrase"]["path"] == ["header", "subentries"]
+    )["phrase"]["path"] == [
+        {"value": "header", "multi": "exact"},
+        {"value": "subentries", "multi": "exact"},
+    ]
 
 
 @pytest.mark.asyncio
